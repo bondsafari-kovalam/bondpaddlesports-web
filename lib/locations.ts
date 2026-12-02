@@ -83,6 +83,11 @@ export type Location = {
   context: string
   waterTypes: WaterType[]
   summary?: string
+  /** Full description from the admin panel (detail page only). */
+  description?: string
+  /** Opening hours from the admin panel, e.g. "Mon–Sun 06:00–18:00". */
+  openingHours?: string
+  openingHoursNote?: string
   /** ISO date, operating locations only. */
   operatingSince?: string
   plannedOpening?: string

@@ -19,7 +19,11 @@ const nextConfig = {
     formats: ['image/avif', 'image/webp'],
     // 60 for film posters under the ink wash, 75 (the default) for everything else.
     qualities: [60, 75],
-    remotePatterns: [{ protocol: 'https', hostname: 'images.unsplash.com' }],
+    remotePatterns: [
+      { protocol: 'https', hostname: 'images.unsplash.com' },
+      // Location and activity photos uploaded through the admin panel (S3).
+      { protocol: 'https', hostname: '*.s3.ap-south-1.amazonaws.com' },
+    ],
     deviceSizes: [420, 640, 828, 1080, 1280, 1600, 2048],
     imageSizes: [96, 160, 256, 384],
     minimumCacheTTL: 2592000,

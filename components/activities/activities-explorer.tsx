@@ -8,12 +8,11 @@ import { ActiveActivityChips, ActivityFilters, ActivitySearch, emptyActivityFilt
 import { IllustrativeLabel, LocationStatusBadge, focusRing } from '@/components/locations/primitives'
 import { AmbientVideo, HeroFilm } from '@/components/motion/ambient-video'
 import { Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
-import { activities, activitiesAt, activityHref, formatDuration, type Activity } from '@/lib/activities'
+import { activities as builtInActivities, activitiesAt, activityHref, formatDuration, withCover, type Activity, type ActivityCovers } from '@/lib/activities'
 import { locationHref, locations } from '@/lib/locations'
 import { ROUTES } from '@/lib/site'
 import { FILMS } from '@/lib/media'
 
-const featured = activities.filter((activity) => activity.featured)
 const shortName = (activity: Activity) => (activity.slug === 'stand-up-paddleboarding' ? 'SUP' : activity.name)
 
 export function ActivitiesHero() {
@@ -145,7 +144,12 @@ function LocationAvailabilityOverview() {
   )
 }
 
-export function ActivitiesExplorer() {
+/** `covers`: admin cover images by slug, fetched on the server (they replace the built-in images). */
+const NO_COVERS: ActivityCovers = {}
+
+export function ActivitiesExplorer({ covers = NO_COVERS }: { covers?: ActivityCovers }) {
+  const activities = useMemo(() => builtInActivities.map((activity) => withCover(activity, covers)), [covers])
+  const featured = useMemo(() => activities.filter((activity) => activity.featured), [activities])
   const [filters, setFilters] = useState<ActivityFilterState>(emptyActivityFilters)
   const [sort, setSort] = useState<SortKey>('recommended')
   const sorts = sortOptions(activities)
@@ -155,7 +159,7 @@ export function ActivitiesExplorer() {
     if (sort === 'price') return [...filtered].sort(startingPriceSort)
     if (sort === 'duration') return [...filtered].sort((a, b) => (a.durationMinutes ?? Infinity) - (b.durationMinutes ?? Infinity))
     return filtered
-  }, [filters, sort])
+  }, [activities, filters, sort])
 
   return (
     <>

@@ -31,6 +31,8 @@ export type Offering = {
   pricePerParticipant?: number
   duration?: string
   meetingPoint?: string
+  /** Set for offerings that come from the API, whose location may not be in the built-in list. */
+  location?: Location
 }
 
 export type Faq = { question: string; answer?: string }
@@ -44,6 +46,8 @@ export type Activity = {
   summary: string
   description?: string
   image?: LocationImage
+  /** Further photos uploaded in the admin panel. */
+  gallery?: LocationImage[]
   video?: { src: string; captions: string }
   /** Muted, decorative loop shown in place of the image where motion adds atmosphere. */
   /** `focus` is the CSS object-position that keeps the subject in frame when the loop is cropped tall. */
@@ -59,8 +63,17 @@ export type Activity = {
   experienceHighlights?: string[]
   learningOutcomes?: string[]
   inclusions?: string[]
+  exclusions?: string[]
+  /** Participant requirements entered in the admin panel. */
+  requirements?: string[]
   whatToBring?: string[]
   safety?: { equipment?: string; supervision?: string; weather?: string }
+  /** Free-text safety notes and cancellation policy from the admin panel. */
+  safetyInformation?: string
+  cancellationPolicy?: string
+  /** Base price per person from the admin panel, used when no location price is set. */
+  basePrice?: number
+  priceLabel?: string
   related: string[]
   nextSteps: NextStep[]
   faqs: Faq[]
@@ -223,6 +236,15 @@ export const activities: Activity[] = [
 export const ACTIVITY_CATEGORIES: ActivityCategory[] = ['Paddling', 'Guided experience', 'Private session', 'White-water']
 export const ACTIVITY_STATUSES: ActivityStatus[] = ['available', 'opening-soon', 'coming-soon', 'no-sessions']
 
+/** Cover images set in the admin panel, keyed by activity slug (see services/activity.service.ts). */
+export type ActivityCovers = Record<string, LocationImage>
+
+/** The activity with its admin cover image, which replaces the built-in image and ambient video. */
+export function withCover(activity: Activity, covers: ActivityCovers): Activity {
+  const cover = covers[activity.slug]
+  return cover ? { ...activity, image: cover, ambientVideo: undefined } : activity
+}
+
 export function getActivity(slug: string) {
   return activities.find((activity) => activity.slug === slug)
 }
@@ -235,7 +257,7 @@ export type ResolvedOffering = Offering & { location: Location }
 
 export function offeringsFor(activity: Activity): ResolvedOffering[] {
   return activity.offerings.flatMap((offering) => {
-    const location = locations.find((item) => item.slug === offering.locationSlug)
+    const location = offering.location ?? locations.find((item) => item.slug === offering.locationSlug)
     return location ? [{ ...offering, location }] : []
   })
 }
@@ -246,7 +268,7 @@ export function offeringPrice(offering: Offering) {
   return offering.source === 'demo' ? locations.find((item) => item.slug === offering.locationSlug)?.startingPrice : undefined
 }
 
-export type LocationOffer = { activity: Activity; offering: Offering; price?: number; duration?: string }
+export type LocationOffer = { activity: Activity; offering: Offering; price?: number; duration?: string; groupSize?: string }
 
 /** What a location offers (confirmed or demo). Location pages and the booking flow both read this, so they can't disagree. */
 export function offersAt(locationSlug: string): LocationOffer[] {

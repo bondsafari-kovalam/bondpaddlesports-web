@@ -2,38 +2,15 @@ import { ArrowRight } from 'lucide-react'
 import { HomeBooking } from '@/components/home/home-booking'
 import { HomeExperiences } from '@/components/home/home-experiences'
 import { HomeHero } from '@/components/home/home-hero'
+import { HomeLocations } from '@/components/home/home-locations'
 import { ParallaxImage, Reveal, RevealLines } from '@/components/motion/reveal'
 import { ExpandingFilm, ScrollRevealText } from '@/components/motion/scroll-story'
 import { FILMS } from '@/lib/media'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
 
-const locations = [
-  {
-    name: 'Muziris–Kottapuram',
-    href: '/locations/muziris-kottapuram',
-    meta: 'Backwaters · North Paravur',
-    price: 'From ₹1,200',
-    image: '/images/bond/paddling-under-monsoon-skies.jpg',
-    status: 'Operating now',
-  },
-  {
-    name: 'Muziris–North Paravur',
-    href: '/locations/muziris-north-paravur',
-    meta: 'Thattukadavu Jetty · Backwaters',
-    price: 'From ₹1,200',
-    image: 'https://images.unsplash.com/photo-1554200429-bd32416aca62?auto=format&fit=crop&w=1200&q=85',
-    status: 'Operating now',
-  },
-  {
-    name: 'Kovalam',
-    href: '/locations/kovalam',
-    meta: 'Sea · South Kerala',
-    price: 'Kayaking · Canoeing',
-    image: '/images/bond/red-kayak-at-the-shoreline-from-above.jpg',
-    status: 'Operating now',
-  },
-]
+// Re-fetch API data (locations) at most once a minute.
+export const revalidate = 60
 
 // A Server Component: only the booking panel, motion wrappers and films hydrate on the client.
 const memberships = [
@@ -116,10 +93,7 @@ export default function Page() {
         <ScrollRevealText className="font-display text-3xl font-semibold leading-[1.2] tracking-tight text-ink sm:text-5xl lg:text-6xl" text="Long before roads, Kerala moved by water. These backwaters carried spice, stories and everyday life. We help you see them the way they were meant to be seen: slowly, quietly, from the water." />
       </section>
 
-      <section id="locations" className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-32">
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Go somewhere good</p><h2 className="mt-3 max-w-xl font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Water has a way<br />of changing everything.</RevealLines></h2></div><a href="/locations" className="text-sm font-bold text-teal">View all locations <ArrowRight className="ml-1 inline size-4" /></a></div>
-        <div className="mt-12 grid gap-5 md:grid-cols-3">{locations.map((location, i) => <Reveal as="article" key={location.name} delay={i * 0.1} className="group overflow-hidden rounded-3xl bg-white shadow-sm"><div className="relative h-72 overflow-hidden"><ParallaxImage src={location.image} alt="Scenic water landscape" className="size-full" sizes="(min-width: 768px) 33vw, 100vw" imgClassName="transition duration-1000 group-hover:scale-105" /><span className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider ${location.status === 'Operating now' ? 'bg-success-soft text-success' : 'bg-white/90 text-slate'}`}>{location.status}</span></div><div className="p-5"><h3 className="font-display text-xl font-bold">{location.name}</h3><p className="mt-1 text-sm text-slate-light">{location.meta}</p><div className="mt-6 flex items-center justify-between"><span className="text-sm font-bold text-teal-strong">{location.price}</span><a href={location.href} aria-label={`Book ${location.name}`} className="flex min-h-11 items-center gap-1 text-sm font-bold text-ink transition hover:text-teal">{location.status === 'Operating now' ? 'Book now' : 'Notify me'} <ArrowRight className="size-4" aria-hidden /></a></div></div></Reveal>)}</div>
-      </section>
+      <HomeLocations />
 
       <ExpandingFilm film={FILMS.kayaking}>
         <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-pale">Muziris heritage waterways</p>

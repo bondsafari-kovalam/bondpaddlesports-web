@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import {
   ArrowRight,
+  Ban,
   Backpack,
+  ClipboardList,
   CalendarClock,
   ChevronDown,
   ChevronRight,
@@ -29,6 +31,8 @@ import {
   activityStatus,
   formatDuration,
   getActivity,
+  withCover,
+  type ActivityCovers,
   offeringPrice,
   offeringsFor,
   waterTypesFor,
@@ -39,7 +43,8 @@ import {
 import { bookingHref } from '@/lib/group-booking'
 import { formatPrice, locationHref } from '@/lib/locations'
 import { IS_DEV, ROUTES } from '@/lib/site'
-import { RevealGroup, RevealLines } from '@/components/motion/reveal'
+import { HeroImage, RevealGroup, RevealLines } from '@/components/motion/reveal'
+import { HeroFilm } from '@/components/motion/ambient-video'
 import { SmartImage } from '@/components/site/smart-image'
 
 /** Missing values: hidden for guests, flagged in development so the team can fill them in. */
@@ -52,30 +57,38 @@ function bookableOfferings(activity: Activity) {
   return offeringsFor(activity).filter((offering) => offering.source !== 'planned' && offering.location.status === 'operating')
 }
 
+/** Full-bleed hero, matching the location page: the admin cover (or the ambient film) behind the title. */
 export function ActivityDetailHero({ activity }: { activity: Activity }) {
   const canPreviewBooking = bookableOfferings(activity).length > 0
   return (
-    <section className="relative overflow-hidden bg-ink pb-16 pt-32 text-white lg:pb-24 lg:pt-40">
-      <div className="relative mx-auto grid max-w-7xl gap-10 px-5 lg:grid-cols-[1fr_1fr] lg:items-center lg:gap-14 lg:px-8">
-        <div>
-          <nav aria-label="Breadcrumb" className="mb-8">
-            <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white/70">
-              <li><a href={ROUTES.home} className="hover:text-sand">Home</a></li>
-              <li aria-hidden><ChevronRight className="size-3.5" /></li>
-              <li><a href={ROUTES.activities} className="hover:text-sand">Activities</a></li>
-              <li aria-hidden><ChevronRight className="size-3.5" /></li>
-              <li aria-current="page" className="text-white">{activity.name}</li>
-            </ol>
-          </nav>
-          <span className="inline-flex rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-teal-pale">{activity.category}</span>
-          <h1 className="mt-5 font-display text-5xl font-black leading-[.95] tracking-tight sm:text-6xl lg:text-7xl"><RevealLines>{activity.name}</RevealLines></h1>
+    <section className="relative flex min-h-[600px] items-end overflow-hidden bg-ink pb-16 pt-36 text-white lg:min-h-[680px] lg:pb-20">
+      {activity.ambientVideo
+        ? <HeroFilm film={activity.ambientVideo} />
+        : activity.image
+          ? <HeroImage src={activity.image.src} alt={activity.image.alt} />
+          : <ActivityVisual activity={activity} showLabel={false} className="absolute! inset-0" />}
+      <div className="absolute inset-0 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--color-ink)_92%,transparent)_0%,color-mix(in_srgb,var(--color-ink)_60%,transparent)_50%,color-mix(in_srgb,var(--color-ink)_20%,transparent)_100%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(0deg,color-mix(in_srgb,var(--color-ink)_95%,transparent),transparent_60%)]" />
+      {activity.image?.illustrative && <IllustrativeLabel className="absolute bottom-4 right-4 z-10" />}
+      <div className="relative mx-auto w-full max-w-7xl px-5 lg:px-8">
+        <nav aria-label="Breadcrumb" className="mb-8">
+          <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white/70">
+            <li><a href={ROUTES.home} className="hover:text-sand">Home</a></li>
+            <li aria-hidden><ChevronRight className="size-3.5" /></li>
+            <li><a href={ROUTES.activities} className="hover:text-sand">Activities</a></li>
+            <li aria-hidden><ChevronRight className="size-3.5" /></li>
+            <li aria-current="page" className="text-white">{activity.name}</li>
+          </ol>
+        </nav>
+        <div className="max-w-2xl">
+          <span className="inline-flex rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-teal-pale backdrop-blur-sm">{activity.category}</span>
+          <h1 className="mt-5 font-display text-5xl font-black leading-[.95] tracking-tight sm:text-7xl lg:text-8xl"><RevealLines>{activity.name}</RevealLines></h1>
           <p className="mt-5 max-w-lg text-base leading-7 text-white/80 sm:text-lg">{activity.summary}</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={bookingHref({ activity: activity.slug })} className={`inline-flex min-h-12 items-center rounded-full bg-sand px-6 text-sm font-extrabold uppercase tracking-[0.12em] text-ink transition hover:bg-white ${focusRing}`}>{canPreviewBooking ? 'Book this experience' : 'Check availability'} <ArrowRight className="ml-2 size-4" aria-hidden /></a>
-            <a href="#locations" className={`inline-flex min-h-12 items-center rounded-full border border-white/40 px-6 text-sm font-bold text-white transition hover:bg-white/10 ${focusRing}`}>Explore locations</a>
+            <a href="#locations" className={`inline-flex min-h-12 items-center rounded-full border border-white/40 px-6 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/10 ${focusRing}`}>Explore locations</a>
           </div>
         </div>
-        <ActivityVisual activity={activity} priority className="aspect-[4/3] rounded-3xl lg:aspect-[5/4]" />
       </div>
     </section>
   )
@@ -153,13 +166,15 @@ export function ActivityExperience({ activity }: { activity: Activity }) {
 }
 
 export function ActivityInclusions({ activity }: { activity: Activity }) {
-  if (!activity.inclusions?.length && !activity.whatToBring?.length && !IS_DEV) return null
+  if (!activity.inclusions?.length && !activity.whatToBring?.length && !activity.exclusions?.length && !activity.requirements?.length && !IS_DEV) return null
   return (
     <section aria-labelledby="inclusions-title">
       <h2 id="inclusions-title" className="font-display text-2xl font-bold">Included & what to bring</h2>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <BulletBlock title="What’s included" icon={PackageCheck} items={activity.inclusions} empty="Verified inclusions to be added. Nothing is assumed to be included." />
         <BulletBlock title="What to bring" icon={Backpack} items={activity.whatToBring} empty="Approved packing guidance to be added." />
+        {activity.exclusions?.length ? <BulletBlock title="Not included" icon={Ban} items={activity.exclusions} empty="" /> : null}
+        {activity.requirements?.length ? <BulletBlock title="Requirements" icon={ClipboardList} items={activity.requirements} empty="" /> : null}
       </div>
     </section>
   )
@@ -177,14 +192,21 @@ export function ActivitySafetySection({ activity }: { activity: Activity }) {
       <ShieldCheck className="size-8 text-teal-bright" strokeWidth={1.4} aria-hidden />
       <h2 id="safety-title" className="mt-4 font-display text-3xl font-black"><RevealLines>Safety & preparation</RevealLines></h2>
       <p className="mt-2 max-w-xl text-sm leading-6 text-white/70">Everything you need to know before you get on the water.</p>
+      {activity.safetyInformation && <p className="mt-6 whitespace-pre-line text-sm leading-6 text-white/85">{activity.safetyInformation}</p>}
       <dl className="mt-6 grid gap-5 sm:grid-cols-2">
-        {rows.map(([label, value]) => (
+        {rows.filter(([, value]) => value || !activity.safetyInformation).map(([label, value]) => (
           <div key={label}>
             <dt className="text-xs font-bold uppercase tracking-wider text-teal-pale">{label}</dt>
             <dd className="mt-1 text-sm leading-6 text-white/85">{value ?? <span className="italic text-white/60">Awaiting approved client wording.</span>}</dd>
           </div>
         ))}
       </dl>
+      {activity.cancellationPolicy && (
+        <div className="mt-6 border-t border-white/10 pt-5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-teal-pale">Cancellation policy</h3>
+          <p className="mt-1 whitespace-pre-line text-sm leading-6 text-white/85">{activity.cancellationPolicy}</p>
+        </div>
+      )}
       <div id="booking-policies" className="mt-6 flex scroll-mt-6 flex-wrap gap-x-6 gap-y-2 border-t border-white/10 pt-5 text-sm font-bold">
         <a href={ROUTES.safety} className="inline-flex min-h-11 items-center text-sand hover:text-white">Safety & Responsible Tourism <ArrowRight className="ml-1 size-4" aria-hidden /></a>
         <span className="inline-flex min-h-11 items-center gap-2 text-white/60"><FileText className="size-4" aria-hidden /> Booking terms & digital waiver: awaiting approved wording</span>
@@ -251,7 +273,7 @@ export function ActivityBookingPanel({ activity }: { activity: Activity }) {
   const bookable = bookableOfferings(activity)
   if (bookable.length > 0) {
     const prices = bookable.flatMap((offering) => offeringPrice(offering) ?? [])
-    return <BookCta title={`Book ${activity.name.toLowerCase()}`} fromPrice={prices.length ? Math.min(...prices) : undefined} href={bookingHref({ activity: activity.slug })} />
+    return <BookCta title={`Book ${activity.name.toLowerCase()}`} fromPrice={prices.length ? Math.min(...prices) : activity.basePrice} href={bookingHref({ activity: activity.slug })} />
   }
   const planned = offeringsFor(activity).find((offering) => offering.location.status !== 'operating')
   return (
@@ -278,8 +300,8 @@ export function ActivityCrossSell({ activity }: { activity: Activity }) {
   )
 }
 
-export function RelatedActivities({ activity }: { activity: Activity }) {
-  const related = activity.related.map(getActivity).filter((item): item is Activity => !!item)
+export function RelatedActivities({ activity, covers = {} }: { activity: Activity; covers?: ActivityCovers }) {
+  const related = activity.related.map(getActivity).filter((item): item is Activity => !!item).map((item) => withCover(item, covers))
   if (!related.length) return null
   return (
     <section aria-labelledby="related-title">
@@ -331,6 +353,15 @@ export function ActivityReviews({ activity }: { activity: Activity }) {
 }
 
 export function ActivityGallery({ activity }: { activity: Activity }) {
+  const media = activity.gallery ?? []
+  if (media.length > 0) {
+    return (
+      <section aria-labelledby="gallery-title">
+        <h2 id="gallery-title" className="font-display text-2xl font-bold">Gallery</h2>
+        <RevealGroup className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3">{media.map((image) => <div key={image.src} className="relative aspect-square overflow-hidden rounded-2xl"><SmartImage src={image.src} alt={image.alt} fill sizes="(min-width: 768px) 33vw, 50vw" className="object-cover" /></div>)}</RevealGroup>
+      </section>
+    )
+  }
   if (!IS_DEV) return null
   return <DevNote title="Gallery">No approved {activity.name.toLowerCase()} photos or videos yet. Add media with location and activity tags; videos need captions and must not autoplay. Guest images need written permission (and parent/guardian consent for identifiable children). Hidden in production until media exists.</DevNote>
 }
@@ -372,13 +403,19 @@ export function ActivityFinalCTA({ bookHref = ROUTES.book }: { bookHref?: string
   )
 }
 
+function mobilePrice(activity: Activity) {
+  const prices = bookableOfferings(activity).flatMap((offering) => offeringPrice(offering) ?? [])
+  const from = prices.length ? Math.min(...prices) : activity.basePrice
+  return from ? `From ${formatPrice(from)} per person` : activity.priceLabel ?? 'Price to be confirmed'
+}
+
 export function ActivityMobileCTA({ activity }: { activity: Activity }) {
   const status = activityStatus(activity)
   return (
     <div className="fixed inset-x-4 bottom-4 z-20 flex items-center gap-3 rounded-2xl border border-white/30 bg-ink/95 p-2 pl-4 text-white shadow-xl backdrop-blur-md lg:hidden">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold">{activity.name}</p>
-        <p className="truncate text-xs text-white/70">{status === 'available' ? 'Sessions available' : 'Price to be confirmed'}</p>
+        <p className="truncate text-xs text-white/70">{status === 'available' ? 'Sessions available' : mobilePrice(activity)}</p>
       </div>
       <a href={bookingHref({ activity: activity.slug })} className={`inline-flex min-h-11 items-center rounded-xl bg-sand px-5 text-xs font-extrabold uppercase text-ink ${focusRing}`}>{bookableOfferings(activity).length ? 'Book now' : 'Details'}</a>
     </div>

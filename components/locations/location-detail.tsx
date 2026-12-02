@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { ArrowRight, ArrowUpRight, Backpack, CalendarClock, ChevronRight, CloudRain, Compass, FileText, MapPin, MessageSquareQuote, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Backpack, CalendarClock, ChevronRight, Clock, CloudRain, Compass, FileText, MapPin, MessageSquareQuote, ShieldCheck, Sparkles, Users } from 'lucide-react'
 import { LocationImageFallback } from '@/components/locations/location-card'
 import { NotifyMeButton } from '@/components/locations/notify-me'
 import { DevNote, Eyebrow, IllustrativeLabel, LocationStatusBadge, Pending, focusRing } from '@/components/locations/primitives'
-import { activityHref, offersAt } from '@/lib/activities'
+import { activityHref, offersAt, type LocationOffer } from '@/lib/activities'
 import { bookingHref } from '@/lib/group-booking'
 import { formatDate, formatPrice, type Location, type VisitorInfo } from '@/lib/locations'
 import { IS_DEV, ROUTES } from '@/lib/site'
@@ -54,16 +54,17 @@ export function LocationOverview({ location }: { location: Location }) {
   const facts: [string, ReactNode][] = [
     ['Status', <LocationStatusBadge key="s" status={location.status} />],
     location.operatingSince ? ['Operating since', formatDate(location.operatingSince)] : ['Planned opening', location.plannedOpening ?? 'To be confirmed'],
-    ['Region', location.region],
+    ['Region', location.region || <Pending key="r">To be confirmed</Pending>],
     ['Water type', location.waterTypes.length ? location.waterTypes.join(', ') : <Pending key="w">To be confirmed</Pending>],
     ...(location.meetingPoint ? [['Meeting area', location.meetingPoint] as [string, ReactNode]] : []),
+    ...(location.openingHours ? [['Opening hours', <span key="h">{location.openingHours}{location.openingHoursNote && <span className="mt-1 block font-sans text-sm font-normal text-slate">{location.openingHoursNote}</span>}</span>] as [string, ReactNode]] : []),
     ...(location.status === 'operating' && location.startingPrice ? [['Starting from', formatPrice(location.startingPrice)] as [string, ReactNode]] : []),
   ]
   return (
     <section aria-labelledby="overview-title">
       <Eyebrow>About this location</Eyebrow>
       <h2 id="overview-title" className="mt-3 font-display text-3xl font-black sm:text-4xl"><RevealLines>{location.status === 'operating' ? 'Your paddle starts here.' : 'Something new on the water.'}</RevealLines></h2>
-      {location.summary && <p className="mt-4 max-w-2xl text-base leading-7 text-slate-strong">{location.summary}</p>}
+      {(location.description ?? location.summary) && <p className="mt-4 max-w-2xl whitespace-pre-line text-base leading-7 text-slate-strong">{location.description ?? location.summary}</p>}
       <dl className="mt-8 grid gap-px overflow-hidden rounded-3xl bg-line sm:grid-cols-2">
         {facts.map(([label, value]) => (
           <div key={label} className="bg-white p-5 sm:last:odd:col-span-2">
@@ -72,34 +73,38 @@ export function LocationOverview({ location }: { location: Location }) {
           </div>
         ))}
       </dl>
-      <div className="mt-6"><DevNote title="Overview">Add the client-approved location description (experience, landscape, heritage) from the project documents. Do not add claims about wildlife, routes or attractions until supplied.</DevNote></div>
+      {!location.description && <div className="mt-6"><DevNote title="Overview">Add the client-approved location description (experience, landscape, heritage) from the project documents. Do not add claims about wildlife, routes or attractions until supplied.</DevNote></div>}
     </section>
   )
 }
 
-export function LocationActivityList({ location }: { location: Location }) {
-  const offers = offersAt(location.slug)
+/** `offers` comes from GET /locations/{slug}/activities; without it, the static line-up is used. */
+export function LocationActivityList({ location, offers = offersAt(location.slug) }: { location: Location; offers?: LocationOffer[] }) {
   return (
     <section id="activities" aria-labelledby="activities-title" className="scroll-mt-6">
       <Eyebrow>Activities available here</Eyebrow>
       <h2 id="activities-title" className="mt-3 font-display text-3xl font-black"><RevealLines>Choose your rhythm</RevealLines></h2>
       {offers.length > 0 ? (
-        <RevealGroup className="mt-8 grid gap-4 sm:grid-cols-2">{offers.map(({ activity, offering, price, duration }) => (
-            <article key={activity.slug} className="flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-ink/5">
+        <RevealGroup className="mt-8 grid gap-4 sm:grid-cols-2">{offers.map(({ activity, offering, price, duration, groupSize }) => (
+            <article key={activity.slug} className="group relative flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-ink/5 transition hover:ring-teal/30 hover:shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]">
               <div className="relative aspect-[16/9]">
-                {activity.image ? <SmartImage src={activity.image.src} alt={activity.image.alt} fill sizes="(min-width: 640px) 50vw, 100vw" className="object-cover" /> : <LocationImageFallback label="" />}
+                <div className="absolute inset-0 overflow-hidden">{activity.image ? <SmartImage src={activity.image.src} alt={activity.image.alt} fill sizes="(min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" /> : <LocationImageFallback label="" />}</div>
                 {activity.image?.illustrative && <IllustrativeLabel className="absolute bottom-3 right-3" />}
               </div>
               <div className="flex flex-1 flex-col p-6">
                 {offering.source === 'demo' && <span className="mb-3 self-start rounded-full bg-sand-soft px-2.5 py-1 text-[10px] font-extrabold uppercase text-sand-ink">Preview pairing</span>}
-                <h3 className="font-display text-xl font-bold"><a href={activityHref(activity)} className={`hover:text-teal ${focusRing}`}>{activity.name}</a></h3>
-                <p className="mt-2 text-sm leading-6 text-slate">{activity.summary}</p>
-                <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-strong">
-                  {duration && <div><dt className="inline font-bold">Duration </dt><dd className="inline">{duration}</dd></div>}
-                  {activity.skillLevel && <div><dt className="inline font-bold">Level </dt><dd className="inline">{activity.skillLevel}</dd></div>}
-                  <div><dt className="inline font-bold">Price </dt><dd className="inline">{price ? `From ${formatPrice(price)} per person` : 'On request'}</dd></div>
-                </dl>
-                {location.status === 'operating' && <a href={bookingHref({ location: location.slug, activity: activity.slug })} className={`mt-auto inline-flex min-h-11 items-center pt-4 text-sm font-bold text-teal ${focusRing}`}>Book this activity <ArrowRight className="ml-1 size-4" aria-hidden /></a>}
+                <h3 className="font-display text-xl font-bold"><a href={activityHref(activity)} className={`after:absolute after:inset-0 after:content-[''] group-hover:text-teal ${focusRing}`}>{activity.name}</a></h3>
+                <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate">{activity.summary}</p>
+                <p className="mt-3 mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-strong">
+                  {duration && <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5 text-teal" aria-hidden />{duration}</span>}
+                  {(groupSize ?? activity.groupSize) && <span className="inline-flex items-center gap-1.5"><Users className="size-3.5 text-teal" aria-hidden />{groupSize ?? activity.groupSize}</span>}
+                </p>
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-mist pt-4">
+                  <p className="text-sm"><span className="font-display text-lg font-black text-ink">{price ? formatPrice(price) : 'On request'}</span>{price ? <span className="text-xs text-slate"> / person</span> : null}</p>
+                  {location.status === 'operating'
+                    ? <a href={bookingHref({ location: location.slug, activity: activity.slug })} className={`relative z-10 inline-flex min-h-10 items-center rounded-full bg-sand px-4 text-xs font-extrabold uppercase tracking-[0.1em] text-ink transition hover:bg-ink hover:text-white ${focusRing}`} aria-label={`Book ${activity.name} at ${location.name}`}>Book</a>
+                    : <span className="inline-flex items-center text-sm font-bold text-ink group-hover:text-teal">View details <ArrowRight className="ml-1 size-4" aria-hidden /></span>}
+                </div>
               </div>
             </article>
           ))}
@@ -111,7 +116,7 @@ export function LocationActivityList({ location }: { location: Location }) {
             <p className="mt-4 text-sm leading-6 text-slate-strong">The confirmed activity line-up for {location.name} will be published here soon.{location.status === 'operating' && ' Use the booking panel to see what’s on.'}</p>
             <a href={ROUTES.activities} className="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-teal hover:text-ink">Browse all activities <ArrowRight className="ml-1 size-4" aria-hidden /></a>
           </div>
-          <DevNote title="Activities">No activities are offered at this location yet. Add an offering for it to each activity in <code>lib/activities.ts</code>, with its duration and price; nothing is assumed.</DevNote>
+          <DevNote title="Activities">No activities are offered at this location yet. Add them to the location in the Admin Panel (Locations → Activities), with their duration and price; nothing is assumed.</DevNote>
         </div>
       )}
     </section>
