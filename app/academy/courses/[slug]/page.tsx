@@ -4,28 +4,33 @@ import { AcademyFinalCTA, AcademyShell } from '@/components/academy/academy-sect
 import { AcademySubnav } from '@/components/academy/academy-nav'
 import { CourseCard } from '@/components/academy/course-card'
 import { AcademyFAQ, CourseBookingPanel, CourseDetailHero, CourseInformationGrid, CourseKit, CourseOverview, QualificationOutcome, TutorProfiles } from '@/components/academy/course-detail'
-import { courseHref, courses, getCourse } from '@/lib/academy'
+import { courseHref } from '@/lib/academy'
 import { SITE_URL } from '@/lib/site'
+import { getAcademyCatalogue, getAcademyCourse, getCourseSessions, getCourseSlugs } from '@/services/academy.service'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
 
 type Props = { params: Promise<{ slug: string }> }
 
-export const dynamicParams = false
+// Courses come from the admin panel (GET /academy/courses/{slug}): known slugs are prerendered, courses added later
+// render on first visit, unpublished ones 404, and pages refresh at most once a minute.
+export const dynamicParams = true
+export const revalidate = 60
 
-export function generateStaticParams() {
-  return courses.map((course) => ({ slug: course.slug }))
+export async function generateStaticParams() {
+  return (await getCourseSlugs()).map((slug) => ({ slug }))
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const course = getCourse((await params).slug)
+  const course = await getAcademyCourse((await params).slug)
   if (!course) return {}
-  const title = `${course.name} | Bond Safari Academy`
-  const description = `${course.summary} ${course.name} with Bond Safari Academy in Kerala${course.price ? ` from ₹${course.price.toLocaleString('en-IN')} (2027 rate)` : ''}.`
+  const title = course.metaTitle ?? `${course.name} | Bond Safari Academy`
+  const description = course.metaDescription ?? `${course.summary} ${course.name} with Bond Safari Academy in Kerala${course.price ? ` from ₹${course.price.toLocaleString('en-IN')} (2027 rate)` : ''}.`
   return { title, description, alternates: { canonical: courseHref(course) }, openGraph: { title, description, url: courseHref(course), type: 'website' } }
 }
 
 export default async function CoursePage({ params }: Props) {
-  const course = getCourse((await params).slug)
+  const slug = (await params).slug
+  const [course, { courses }, sessions] = await Promise.all([getAcademyCourse(slug), getAcademyCatalogue(), getCourseSessions(slug)])
   if (!course) notFound()
   const related = courses.filter((other) => other.category === course.category && other.slug !== course.slug).slice(0, 3)
   const breadcrumbs = {
@@ -46,13 +51,13 @@ export default async function CoursePage({ params }: Props) {
       <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[1fr_380px] lg:gap-14 lg:px-8 lg:py-24">
         <div className="min-w-0 space-y-14">
           <CourseOverview course={course} />
-          <CourseInformationGrid course={course} />
+          <CourseInformationGrid course={course} sessions={sessions} />
           <QualificationOutcome course={course} />
           <CourseKit course={course} />
           <TutorProfiles course={course} />
           <AcademyFAQ faqs={course.faqs} policies={{ cancellation: course.cancellationPolicy, transfer: course.transferPolicy }} />
         </div>
-        <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Enrolment"><CourseBookingPanel course={course} /></aside>
+        <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Enrolment"><CourseBookingPanel course={course} sessions={sessions} /></aside>
       </div>
       {related.length > 0 && (
         <section className="bg-mist px-5 py-20 lg:px-8" aria-labelledby="related">

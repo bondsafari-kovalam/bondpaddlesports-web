@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { focusRing } from '@/components/locations/primitives'
+import { SelectMenu } from '@/components/ui/select-menu'
 import {
   ACTIVITY_CATEGORIES,
   ACTIVITY_STATUSES,
@@ -13,7 +14,7 @@ import {
   waterTypesFor,
   type Activity,
 } from '@/lib/activities'
-import { REGIONS, WATER_TYPES, locations } from '@/lib/locations'
+import { WATER_TYPES, type Location } from '@/lib/locations'
 
 export type ActivityFilterState = {
   query: string
@@ -54,13 +55,22 @@ export function matchesActivityFilters(activity: Activity, filters: ActivityFilt
   return (Object.keys(facetMatchers) as FacetKey[]).every((key) => key === ignore || !filters[key] || facetMatchers[key](activity, filters[key]))
 }
 
-function facetValues(activities: Activity[]): Record<FacetKey, { value: string; label: string }[]> {
-  const offeredLocations = locations.filter((location) => activities.some((activity) => offeringsFor(activity).some((o) => o.location.slug === location.slug)))
+/** Locations the listed activities run at, by slug (from the API's offerings, or the built-in pairings in fallback). */
+function offeredLocationsOf(activities: Activity[]) {
+  const bySlug = new Map<string, Location>()
+  for (const activity of activities) for (const { location } of offeringsFor(activity)) if (!bySlug.has(location.slug)) bySlug.set(location.slug, location)
+  return bySlug
+}
+
+function facetValues(activities: Activity[], categories: readonly string[] = ACTIVITY_CATEGORIES): Record<FacetKey, { value: string; label: string }[]> {
+  const offeredLocations = [...offeredLocationsOf(activities).values()]
+  // Regions as the admin panel names them on the listed activities' locations (free text, e.g. "North Paravur").
+  const regions = [...new Set(offeredLocations.map((location) => location.region.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const skills = [...new Set(activities.map((a) => a.skillLevel).filter(Boolean))] as string[]
   return {
-    category: ACTIVITY_CATEGORIES.map((value) => ({ value, label: value })),
+    category: categories.map((value) => ({ value, label: value })),
     location: offeredLocations.map((location) => ({ value: location.slug, label: location.name })),
-    region: REGIONS.map((value) => ({ value, label: value })),
+    region: regions.map((value) => ({ value, label: value })),
     water: WATER_TYPES.map((value) => ({ value, label: value })),
     skill: skills.map((value) => ({ value, label: value })),
     duration: activities.some((a) => a.durationMinutes) ? DURATION_BANDS.map(({ value, label }) => ({ value, label })) : [],
@@ -94,23 +104,25 @@ export function ActivitySearch({ value, onChange }: { value: string; onChange: (
   )
 }
 
-function FacetSelects({ activities, filters, setFilters }: { activities: Activity[]; filters: ActivityFilterState; setFilters: (filters: ActivityFilterState) => void }) {
-  const values = facetValues(activities)
+function FacetSelects({ activities, categories, filters, setFilters, container }: { activities: Activity[]; categories?: readonly string[]; filters: ActivityFilterState; setFilters: (filters: ActivityFilterState) => void; container: RefObject<HTMLElement | null> }) {
+  const values = facetValues(activities, categories)
   return (
     <>
       {(Object.keys(facetLabels) as FacetKey[]).filter((key) => values[key].length > 0).map((key) => {
         const pool = activities.filter((activity) => matchesActivityFilters(activity, filters, key))
+        const options = values[key].map((option) => {
+          const count = pool.filter((activity) => facetMatchers[key](activity, option.value)).length
+          return { ...option, count, disabled: count === 0 && option.value !== filters[key] }
+        })
         return (
-          <label key={key} className="rounded-2xl border border-line bg-paper-bright px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate focus-within:ring-2 focus-within:ring-teal">
-            {facetLabels[key]}
-            <select value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} className="mt-2 block min-h-6 w-full bg-transparent text-sm font-semibold normal-case tracking-normal text-ink outline-none">
-              <option value="">Any</option>
-              {values[key].map((option) => {
-                const count = pool.filter((activity) => facetMatchers[key](activity, option.value)).length
-                return <option key={option.value} value={option.value} disabled={count === 0 && option.value !== filters[key]}>{option.label} ({count})</option>
-              })}
-            </select>
-          </label>
+          <SelectMenu
+            key={key}
+            label={facetLabels[key]}
+            value={filters[key]}
+            onChange={(value) => setFilters({ ...filters, [key]: value })}
+            options={[{ value: '', label: 'Any' }, ...options]}
+            container={container}
+          />
         )
       })}
     </>
@@ -118,8 +130,10 @@ function FacetSelects({ activities, filters, setFilters }: { activities: Activit
 }
 
 /** "Filters" button plus the facet dialog: a bottom sheet on phones, a centred panel on larger screens. */
-export function ActivityFilters({ activities, filters, setFilters, resultCount }: {
+export function ActivityFilters({ activities, categories, filters, setFilters, resultCount }: {
   activities: Activity[]
+  /** Activity type values (the admin panel's categories); the built-in list when omitted. */
+  categories?: readonly string[]
   filters: ActivityFilterState
   setFilters: (filters: ActivityFilterState) => void
   resultCount: number
@@ -146,7 +160,7 @@ export function ActivityFilters({ activities, filters, setFilters, resultCount }
             <h2 className="font-display text-xl font-bold">Filter activities</h2>
             <button type="button" onClick={() => setOpen(false)} className={`flex size-11 items-center justify-center rounded-full border border-line ${focusRing}`} aria-label="Close filters"><X className="size-4" /></button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2"><FacetSelects activities={activities} filters={filters} setFilters={setFilters} /></div>
+          <div className="grid gap-3 sm:grid-cols-2"><FacetSelects activities={activities} categories={categories} filters={filters} setFilters={setFilters} container={dialogRef} /></div>
           <div className="mt-6 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setFilters({ ...emptyActivityFilters, query: filters.query })} className={`min-h-12 rounded-full border border-line text-sm font-semibold ${focusRing}`}>Clear filters</button>
             <button type="button" onClick={() => setOpen(false)} className={`min-h-12 rounded-full bg-ink text-sm font-semibold text-white ${focusRing}`}>Show {resultCount} {resultCount === 1 ? 'activity' : 'activities'}</button>
@@ -157,10 +171,10 @@ export function ActivityFilters({ activities, filters, setFilters, resultCount }
   )
 }
 
-export function ActiveActivityChips({ filters, setFilters }: { filters: ActivityFilterState; setFilters: (filters: ActivityFilterState) => void }) {
+export function ActiveActivityChips({ activities = [], filters, setFilters }: { activities?: Activity[]; filters: ActivityFilterState; setFilters: (filters: ActivityFilterState) => void }) {
   const labelFor = (key: keyof ActivityFilterState, value: string) => {
     if (key === 'query') return `“${value}”`
-    if (key === 'location') return locations.find((location) => location.slug === value)?.name ?? value
+    if (key === 'location') return offeredLocationsOf(activities).get(value)?.name ?? value
     if (key === 'status') return ACTIVITY_STATUS_LABELS[value as keyof typeof ACTIVITY_STATUS_LABELS]
     if (key === 'duration') return DURATION_BANDS.find((band) => band.value === value)?.label ?? value
     return value

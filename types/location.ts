@@ -113,4 +113,7 @@ export type LocationOffering = {
 
 export type LocationQuery = PageQuery & {
   featured?: boolean
+  /** `recommended` is the display order set in the Admin Panel. */
+  sort?: 'recommended'
+  order?: 'asc' | 'desc'
 }

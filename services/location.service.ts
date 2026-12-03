@@ -19,6 +19,9 @@ export const locationService = {
   /** Every published location, for pages that link to all of them. */
   listAll: async () => (await locationService.list({ limit: ALL })).items,
 
+  /** The /locations directory: every published location in the Admin Panel's recommended order. */
+  listDirectory: async () => (await locationService.list({ page: 1, limit: ALL, sort: 'recommended', order: 'asc' })).items,
+
   getBySlug: async (slug: string) => {
     const { data } = await api.get<ApiSuccess<LocationDetail>>(paths.detail(slug))
     return data.data

@@ -1,26 +1,41 @@
 import { cache } from 'react'
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
-import type { ActivityCovers, Offering } from '@/lib/activities'
+import { ACTIVITY_CATEGORIES, activities as builtInActivities, getActivity as getBuiltInActivity, type Activity, type ActivityCovers, type Offering } from '@/lib/activities'
 import type { LocationImage } from '@/lib/locations'
-import { toActivityOffering } from '@/lib/mappers/activity.mapper'
-import { locationService } from '@/services/location.service'
-import type { ApiActivity } from '@/types/activity'
+import { toActivity, toActivityLocationOffering } from '@/lib/mappers/activity.mapper'
+import type { ActivityQuery, ApiActivity, ApiActivityCategory, ApiActivityLocation } from '@/types/activity'
 import type { ApiPaged, ApiSuccess } from '@/types/api'
 import type { ApiImage } from '@/types/location'
 
 /** Largest page the API serves; enough for every activity on one request. */
 const ALL = 100
 
-/** Public activities: GET /activities, GET /activities/{slug}. */
+/** Public activities: GET /activities, GET /activities/{slug}, GET /activities/{slug}/locations, GET /activity-categories. */
 export const activityService = {
-  listAll: async () => {
-    const { data } = await api.get<ApiPaged<ApiActivity>>(endpoints.activities.list(), { params: { limit: ALL } })
+  list: async (query: ActivityQuery = {}) => {
+    const { data } = await api.get<ApiPaged<ApiActivity>>(endpoints.activities.list(), { params: query })
     return data.data
   },
 
+  listAll: () => activityService.list({ limit: ALL }),
+
+  /** The /activities directory: every published activity in the Admin Panel's recommended order. */
+  listDirectory: () => activityService.list({ page: 1, limit: ALL, sort: 'recommended', order: 'asc' }),
+
   getBySlug: async (slug: string) => {
     const { data } = await api.get<ApiSuccess<ApiActivity>>(endpoints.activities.detail(slug))
+    return data.data
+  },
+
+  /** Published locations that offer the activity, with each location's price and duration (one request). */
+  getLocations: async (slug: string) => {
+    const { data } = await api.get<ApiSuccess<ApiActivityLocation[]>>(endpoints.activities.locations(slug))
+    return data.data
+  },
+
+  listCategories: async () => {
+    const { data } = await api.get<ApiSuccess<ApiActivityCategory[]>>(endpoints.activityCategories.list())
     return data.data
   },
 }
@@ -38,25 +53,69 @@ export const getActivityDetail = cache(async (slug: string) => {
   }
 })
 
+/** API offerings replace the built-in preview pairings; planned (roadmap) pairings are kept. */
+function withOfferings(activity: Activity, offerings: Offering[]): Activity {
+  return { ...activity, offerings: [...offerings, ...activity.offerings.filter((offering) => offering.source === 'planned')] }
+}
+
 /**
- * Where an activity runs, from the admin panel: every published location that offers it, with that location's
- * price and duration. Resolves to null when the API is unreachable so the page can keep its built-in pairings.
+ * Where an activity runs, from the admin panel (GET /activities/{slug}/locations). Prices are left out when the
+ * activity shows a price label instead. Resolves to null when the API is unreachable so the page can keep its
+ * built-in pairings.
  */
-export const getActivityOfferings = cache(async (slug: string): Promise<Offering[] | null> => {
+export const getActivityOfferings = cache(async (slug: string, priceLabel: string | null): Promise<Offering[] | null> => {
   try {
-    const all = await locationService.listAll()
-    const offers = await Promise.all(
-      all.map(async (location) => {
-        const row = (await locationService.getActivities(location.slug)).find((item) => item.activity.slug === slug)
-        return row ? toActivityOffering(location, row) : undefined
-      }),
-    )
-    return offers.filter((offer): offer is Offering => !!offer)
+    return (await activityService.getLocations(slug)).map((row) => toActivityLocationOffering(row, { priceLabel }))
   } catch (error) {
-    console.error(`[activities] offerings for ${slug} unavailable:`, error)
+    console.error(`[activities] GET /activities/${slug}/locations failed:`, error)
     return null
   }
 })
+
+/** The detail page's activity: admin-panel data over the built-in entry, with where it runs. */
+export async function toActivityWithOfferings(api: ApiActivity): Promise<Activity> {
+  const activity = toActivity(api, getBuiltInActivity(api.slug))
+  const offerings = await getActivityOfferings(api.slug, api.priceLabel)
+  return offerings ? withOfferings(activity, offerings) : activity
+}
+
+export type ActivityDirectory = {
+  activities: Activity[]
+  /** Activity type filter values: admin categories that have activities. */
+  categories: string[]
+}
+
+/**
+ * The built-in catalogue, the same data the site falls back to everywhere else when the API is unreachable.
+ * Shown on /activities with a notice and a retry until the admin-panel list loads.
+ */
+export const FALLBACK_DIRECTORY: ActivityDirectory = { activities: builtInActivities, categories: ACTIVITY_CATEGORIES }
+
+/**
+ * Everything /activities needs, in the Admin Panel's recommended order: GET /activities, GET /activity-categories
+ * and, per activity, GET /activities/{slug}/locations. GET /activities/{slug} is called only for an activity
+ * without a cover, to use its first uploaded image. Any failure of the list or of a location lookup throws, so the
+ * caller shows the fallback instead of a half-filled page; categories alone fail soft.
+ */
+export async function getActivityDirectory(): Promise<ActivityDirectory> {
+  const [rows, categories] = await Promise.all([
+    activityService.listDirectory(),
+    activityService.listCategories().catch((error) => {
+      console.error('[activities] GET /activity-categories failed; using the activities’ own categories:', error)
+      return null
+    }),
+  ])
+  const activities = await Promise.all(
+    rows.map(async (row) => {
+      const api = row.featuredImage?.url ? row : ((await getActivityDetail(row.slug).catch(() => null)) ?? row)
+      const offerings = (await activityService.getLocations(row.slug)).map((location) => toActivityLocationOffering(location, row))
+      return withOfferings(toActivity(api, getBuiltInActivity(row.slug)), offerings)
+    }),
+  )
+  const used = new Set(activities.map((activity) => activity.category as string))
+  const fromApi = categories?.filter((category) => category.activityCount > 0 && used.has(category.name)).map((category) => category.name)
+  return { activities, categories: fromApi?.length ? fromApi : [...used] }
+}
 
 const toCover = (image: ApiImage | null | undefined, name: string): LocationImage | undefined =>
   image?.url ? { src: image.url, alt: image.altText?.trim() || name } : undefined

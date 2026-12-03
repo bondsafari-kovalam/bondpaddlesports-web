@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import type { CalendarDayState } from '@/types/availability'
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 
@@ -13,12 +14,27 @@ function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 }
 
+const isoDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/** Session availability for the month on screen: loading, per-day states (keyed YYYY-MM-DD), or failed. */
+export type MonthAvailability = { status: 'loading' } | { status: 'ready'; days: Record<string, CalendarDayState> } | { status: 'error' }
+
 type DatePickerProps = {
   value: Date | null
   onChange: (date: Date) => void
+  /**
+   * Optional: marks the days with sessions. `onShowMonth` is called with the first day of each month the
+   * calendar shows while open; `month` returns what is known about it. Every future day stays selectable.
+   */
+  availability?: {
+    month: (monthStart: Date) => MonthAvailability | undefined
+    onShowMonth: (monthStart: Date) => void
+  }
 }
 
-export function DatePicker({ value, onChange }: DatePickerProps) {
+const STATE_LABEL: Partial<Record<CalendarDayState, string>> = { available: 'sessions available', full: 'sessions full' }
+
+export function DatePicker({ value, onChange, availability }: DatePickerProps) {
   const today = startOfDay(new Date())
   const [open, setOpen] = useState(false)
   const [view, setView] = useState(() => new Date((value ?? today).getFullYear(), (value ?? today).getMonth(), 1))
@@ -40,6 +56,11 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
     }
   }, [open])
 
+  const onShowMonth = availability?.onShowMonth
+  useEffect(() => {
+    if (open && onShowMonth) onShowMonth(view)
+  }, [open, view, onShowMonth])
+
   const year = view.getFullYear()
   const month = view.getMonth()
   const leading = new Date(year, month, 1).getDay()
@@ -49,6 +70,10 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
     ...Array.from({ length: daysInMonth }, (_, i) => new Date(year, month, i + 1)),
   ]
   const canGoBack = year > today.getFullYear() || (year === today.getFullYear() && month > today.getMonth())
+  const shown = availability?.month(view)
+  const days = shown?.status === 'ready' ? shown.days : undefined
+  const monthDays = days ? cells.filter((date): date is Date => !!date && date >= today).map((date) => days[isoDay(date)]) : []
+  const hasSessions = monthDays.some((state) => state === 'available' || state === 'full')
 
   return (
     <div ref={ref} className="relative">
@@ -59,8 +84,8 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
         aria-expanded={open}
         className="block w-full rounded-2xl border border-line bg-paper-bright px-4 py-3 text-left transition hover:border-teal"
       >
-        <span className="text-xs font-bold uppercase tracking-wider text-slate">Date</span>
-        <span className="mt-2 flex items-center justify-between text-sm font-semibold text-ink">
+        <span className="block text-xs font-bold uppercase tracking-wider text-slate">Date</span>
+        <span className="mt-1.5 flex min-h-8 items-center justify-between text-sm font-semibold text-ink">
           <span className={value ? '' : 'text-slate-light'}>
             {value ? value.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'Select a date'}
           </span>
@@ -88,16 +113,19 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
               const past = date < today
               const selected = value && sameDay(date, value)
               const isToday = sameDay(date, today)
+              const state = past ? undefined : days?.[isoDay(date)]
+              const stateLabel = state && STATE_LABEL[state]
               return (
                 <button
                   key={date.toISOString()}
                   type="button"
                   disabled={past}
+                  aria-label={stateLabel ? `${date.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}, ${stateLabel}` : undefined}
                   onClick={() => {
                     onChange(date)
                     setOpen(false)
                   }}
-                  className={`aspect-square rounded-full text-sm font-semibold transition ${
+                  className={`relative aspect-square rounded-full text-sm font-semibold transition ${
                     selected
                       ? 'bg-ink text-white'
                       : past
@@ -106,10 +134,32 @@ export function DatePicker({ value, onChange }: DatePickerProps) {
                   }`}
                 >
                   {date.getDate()}
+                  {stateLabel && (
+                    <span
+                      aria-hidden
+                      className={`absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full ${selected ? 'bg-white' : state === 'available' ? 'bg-teal' : 'bg-slate-light'}`}
+                    />
+                  )}
                 </button>
               )
             })}
           </div>
+          {availability && (
+            <div className="mt-3 border-t border-line pt-3 text-xs leading-5 text-slate" aria-live="polite">
+              {!shown || shown.status === 'loading' ? (
+                <p className="text-slate-light">Checking sessions…</p>
+              ) : shown.status === 'error' ? (
+                <p>We couldn’t check sessions just now. You can still choose a date.</p>
+              ) : hasSessions ? (
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-teal" aria-hidden />Sessions available</span>
+                  {monthDays.includes('full') && <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-slate-light" aria-hidden />Full</span>}
+                </p>
+              ) : (
+                <p>No sessions listed online this month yet. You can still choose a date.</p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -30,6 +30,7 @@ const statusStyles: Record<ActivityStatus, string> = {
   available: 'bg-success-soft text-success',
   'opening-soon': 'bg-sand-soft text-sand-ink',
   'coming-soon': 'bg-white/90 text-slate ring-1 ring-line',
+  'temporarily-unavailable': 'bg-white/90 text-sand-ink ring-1 ring-sand/60',
   'no-sessions': 'bg-white/90 text-slate-strong ring-1 ring-line',
 }
 
@@ -111,7 +112,7 @@ export function ActivityCard({ activity }: { activity: Activity }) {
           {facts.map(([label, value]) => <div key={label} className="flex gap-3 py-2"><dt className="w-20 shrink-0 text-slate">{label}</dt><dd className="font-medium text-ink">{value}</dd></div>)}
         </dl>
         <div className="mt-auto flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-ink">{price ? `From ${formatPrice(price)}` : <span className="text-xs font-medium text-slate">Price to be confirmed</span>}</span>
+          <span className="text-sm font-semibold text-ink">{price ? `From ${formatPrice(price)}` : <span className="text-xs font-medium text-slate">{activity.priceLabel ?? 'Price to be confirmed'}</span>}</span>
           <a href={href} className={`inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink transition hover:text-teal ${focusRing}`} aria-label={`View details for ${activity.name}`}>View details <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></a>
         </div>
       </div>

@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowRight, CalendarClock, LayoutGrid, Map as MapIcon, SearchX } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowRight, CalendarClock, CloudOff, LayoutGrid, Loader2, Map as MapIcon, RotateCw, SearchX } from 'lucide-react'
 import { LocationImageFallback } from '@/components/locations/location-card'
 import { ActiveFilterChips, LocationFilters, LocationSearch, emptyFilters, matchesFilters, type Filters } from '@/components/locations/location-filters'
 import { LocationMap } from '@/components/locations/location-map'
@@ -11,8 +11,9 @@ import { HeroFilm } from '@/components/motion/ambient-video'
 import { CountUp, ParallaxImage, Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
 import { SectionNav } from '@/components/site/section-nav'
 import { bookingHref } from '@/lib/group-booking'
-import { ACTIVITY_LABELS, DESTINATION_TARGET, formatDate, formatPrice, locationHref, locations, type Location } from '@/lib/locations'
+import { ACTIVITY_LABELS, DESTINATION_TARGET, formatDate, formatPrice, locationHref, type Location } from '@/lib/locations'
 import { FILMS } from '@/lib/media'
+import { useLocationsStore } from '@/store/locations.store'
 
 const SECTIONS = [
   { id: 'paddling-now', label: 'Paddling now', status: 'operating' },
@@ -20,9 +21,10 @@ const SECTIONS = [
 ] as const
 
 // Coming-soon (roadmap) locations are hidden from the public directory for now.
-const visibleLocations = locations.filter((location) => location.status !== 'coming-soon')
+const isListed = (location: Location) => location.status !== 'coming-soon'
 
-export function LocationsHero() {
+/** `counted` is false while the API list is unavailable, so the hero never claims zero locations. */
+export function LocationsHero({ locations, counted = true }: { locations: Location[]; counted?: boolean }) {
   const operating = locations.filter((location) => location.status === 'operating').length
   const openingSoon = locations.filter((location) => location.status === 'opening-soon').length
 
@@ -37,8 +39,8 @@ export function LocationsHero() {
 
         <Reveal delay={0.8} className="mt-12 flex flex-col gap-8 border-t border-white/15 pt-8 sm:flex-row sm:items-end sm:justify-between">
           <dl className="grid grid-cols-3 gap-6 sm:gap-12">
-            <div><dd className="font-display text-4xl font-bold text-sand sm:text-5xl"><CountUp value={operating} /></dd><dt className="mt-1 text-xs text-white/70 sm:text-sm">Operating now</dt></div>
-            <div><dd className="font-display text-4xl font-bold sm:text-5xl"><CountUp value={openingSoon} /></dd><dt className="mt-1 text-xs text-white/70 sm:text-sm">Opening January 2027</dt></div>
+            <div><dd className="font-display text-4xl font-bold text-sand sm:text-5xl">{counted ? <CountUp value={operating} /> : '—'}</dd><dt className="mt-1 text-xs text-white/70 sm:text-sm">Operating now</dt></div>
+            <div><dd className="font-display text-4xl font-bold sm:text-5xl">{counted ? <CountUp value={openingSoon} /> : '—'}</dd><dt className="mt-1 text-xs text-white/70 sm:text-sm">Opening January 2027</dt></div>
             <div><dd className="font-display text-4xl font-bold sm:text-5xl"><CountUp value={DESTINATION_TARGET.count} /></dd><dt className="mt-1 text-xs text-white/70 sm:text-sm">Planned by {DESTINATION_TARGET.by}</dt></div>
           </dl>
           <a href="#directory" className={`inline-flex w-fit items-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm font-semibold text-ink transition hover:bg-sand ${focusRing}`}>Browse locations <ArrowDown className="size-4" aria-hidden /></a>
@@ -48,7 +50,8 @@ export function LocationsHero() {
   )
 }
 
-function DirectoryToolbar({ filters, setFilters, view, setView, sections }: {
+function DirectoryToolbar({ locations, filters, setFilters, view, setView, sections }: {
+  locations: Location[]
   filters: Filters
   setFilters: (filters: Filters) => void
   view: 'list' | 'map'
@@ -64,7 +67,7 @@ function DirectoryToolbar({ filters, setFilters, view, setView, sections }: {
 
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 lg:w-72 lg:flex-none"><LocationSearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} /></div>
-          <LocationFilters locations={visibleLocations} filters={filters} setFilters={setFilters} />
+          <LocationFilters locations={locations} filters={filters} setFilters={setFilters} />
           <div className="inline-flex h-11 shrink-0 rounded-full border border-line bg-white p-1" role="group" aria-label="View">
             {([['list', 'List', LayoutGrid], ['map', 'Map', MapIcon]] as const).map(([value, label, Icon]) => (
               <button key={value} type="button" onClick={() => setView(value)} aria-pressed={view === value} className={`inline-flex items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition ${view === value ? 'bg-ink text-white' : 'text-slate-strong hover:text-ink'} ${focusRing}`}>
@@ -150,10 +153,37 @@ function UpcomingLocation({ location }: { location: Location }) {
   )
 }
 
+/** Shown in place of the directory when the API list could not be loaded; same look as the empty state. */
+function LoadError({ message, retrying, onRetry }: { message: string; retrying: boolean; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center rounded-3xl border border-dashed border-ink/15 px-6 py-20 text-center">
+      <CloudOff className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
+      <h3 className="mt-4 font-display text-2xl font-bold">Locations are unavailable</h3>
+      <p className="mt-2 max-w-sm text-sm leading-6 text-slate">{message}</p>
+      <button type="button" onClick={onRetry} disabled={retrying} className={`mt-6 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-white disabled:opacity-60 ${focusRing}`}>
+        {retrying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RotateCw className="size-4" aria-hidden />}{retrying ? 'Trying again…' : 'Try again'}
+      </button>
+    </div>
+  )
+}
+
 export function LocationsExplorer() {
+  const locations = useLocationsStore((state) => state.locations)
+  const status = useLocationsStore((state) => state.status)
+  const error = useLocationsStore((state) => state.error)
+  const load = useLocationsStore((state) => state.load)
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [view, setView] = useState<'list' | 'map'>('list')
-  const results = useMemo(() => visibleLocations.filter((location) => matchesFilters(location, filters)), [filters])
+  const visibleLocations = useMemo(() => locations.filter(isListed), [locations])
+  const results = useMemo(() => visibleLocations.filter((location) => matchesFilters(location, filters)), [visibleLocations, filters])
+  const unavailable = locations.length === 0 && status !== 'ready'
+
+  // The server could not reach the API: try once more from the browser before showing the error.
+  useEffect(() => {
+    if (status === 'error' && locations.length === 0) void load()
+    // Only on mount; later retries come from the button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const byStatus = (status: Location['status']) => results.filter((location) => location.status === status)
   const operating = byStatus('operating')
@@ -162,18 +192,22 @@ export function LocationsExplorer() {
 
   return (
     <>
-      <LocationsHero />
+      <LocationsHero locations={locations} counted={!unavailable} />
 
       <div id="directory">
-        <DirectoryToolbar filters={filters} setFilters={setFilters} view={view} setView={setView} sections={sections} />
+        <DirectoryToolbar locations={visibleLocations} filters={filters} setFilters={setFilters} view={view} setView={setView} sections={sections} />
 
         <div className="mx-auto max-w-7xl px-5 pb-24 pt-10 lg:px-8 lg:pb-32">
-          <div className="mb-10 flex flex-wrap items-center gap-3">
-            <p className="text-sm text-slate" role="status" aria-live="polite"><span className="font-semibold text-ink">{results.length}</span> of {visibleLocations.length} locations</p>
-            <ActiveFilterChips filters={filters} setFilters={setFilters} />
-          </div>
+          {!unavailable && (
+            <div className="mb-10 flex flex-wrap items-center gap-3">
+              <p className="text-sm text-slate" role="status" aria-live="polite"><span className="font-semibold text-ink">{results.length}</span> of {visibleLocations.length} locations</p>
+              <ActiveFilterChips filters={filters} setFilters={setFilters} />
+            </div>
+          )}
 
-          {results.length === 0 ? (
+          {unavailable ? (
+            <LoadError message={error ?? 'Loading locations…'} retrying={status === 'loading'} onRetry={() => void load()} />
+          ) : results.length === 0 ? (
             <div className="flex flex-col items-center rounded-3xl border border-dashed border-ink/15 px-6 py-20 text-center">
               <SearchX className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
               <h3 className="mt-4 font-display text-2xl font-bold">No locations match yet</h3>

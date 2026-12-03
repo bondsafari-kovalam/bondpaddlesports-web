@@ -1,8 +1,8 @@
 import type { Activity, Offering } from '@/lib/activities'
-import type { LocationImage } from '@/lib/locations'
+import type { LocationImage, WaterType } from '@/lib/locations'
 import { toLocation, toPrice } from '@/lib/mappers/location.mapper'
-import type { ApiActivity } from '@/types/activity'
-import type { ApiDifficulty, ApiImage, LocationOffering, LocationSummary } from '@/types/location'
+import type { ApiActivity, ApiActivityLocation } from '@/types/activity'
+import type { ApiDifficulty, ApiImage, ApiWaterType } from '@/types/location'
 
 /**
  * Turns an API activity into the `Activity` shape the activity page already renders, so the design stays the same
@@ -16,6 +16,8 @@ const SKILL: Record<ApiDifficulty, Activity['skillLevel']> = {
   intermediate: 'Intermediate',
   advanced: 'Advanced',
 }
+
+const WATER: Record<ApiWaterType, WaterType> = { sea: 'Sea', backwater: 'Backwater', lake: 'Lake', river: 'River' }
 
 const text = (value: string | null | undefined) => (value?.trim() ? value.trim() : undefined)
 const list = (values: string[] | null | undefined) => {
@@ -37,7 +39,14 @@ export function groupSizeLabel(min: number | null | undefined, max: number | nul
   return min != null ? `From ${min} people` : undefined
 }
 
+/**
+ * False when the admin panel shows a price label (e.g. "Price to be confirmed") instead of a price: no base or
+ * location price is then shown as a bookable price, and the label is shown everywhere prices appear.
+ */
+export const hasConfirmedPrice = (api: Pick<ApiActivity, 'priceLabel'>) => !text(api.priceLabel)
+
 export function toActivity(api: ApiActivity, base?: Activity): Activity {
+  const priced = hasConfirmedPrice(api)
   const images = (api.images ?? []).filter((image) => image.url)
   // Cover: the image marked as cover in the admin panel, else the first upload, else the built-in image.
   const coverSource = api.featuredImage?.url ? api.featuredImage : images[0]
@@ -58,6 +67,7 @@ export function toActivity(api: ApiActivity, base?: Activity): Activity {
     ambientVideo: cover ? undefined : base?.ambientVideo,
     gallery: gallery.length ? gallery : base?.gallery,
     offerings: base?.offerings ?? [],
+    waterTypes: (api.waterTypes ?? []).flatMap((type) => WATER[type] ?? []),
     durationMinutes: api.durationMinutes ?? base?.durationMinutes,
     skillLevel: api.difficultyLevel ? SKILL[api.difficultyLevel] : base?.skillLevel,
     minimumAge: ageRange(api.minimumAge, api.maximumAge) ?? base?.minimumAge,
@@ -68,7 +78,7 @@ export function toActivity(api: ApiActivity, base?: Activity): Activity {
     requirements: list(api.requirements) ?? base?.requirements,
     safetyInformation: text(api.safetyInformation) ?? base?.safetyInformation,
     cancellationPolicy: text(api.cancellationPolicy) ?? base?.cancellationPolicy,
-    basePrice: toPrice(api.basePrice) ?? base?.basePrice,
+    basePrice: priced ? toPrice(api.basePrice) ?? base?.basePrice : undefined,
     priceLabel: text(api.priceLabel) ?? base?.priceLabel,
     related: base?.related ?? [],
     nextSteps: base?.nextSteps ?? ['membership'],
@@ -78,15 +88,18 @@ export function toActivity(api: ApiActivity, base?: Activity): Activity {
   }
 }
 
-/** One GET /locations/{slug}/activities row → the activity page's offering at that location (with its location). */
-export function toActivityOffering(location: LocationSummary, row: LocationOffering): Offering {
-  const durationMinutes = row.durationMinutes ?? row.activity.durationMinutes
+/**
+ * One GET /activities/{slug}/locations row → the activity's offering at that location (with its location).
+ * The location's price is shown only when the activity has a confirmed price (see `hasConfirmedPrice`).
+ */
+export function toActivityLocationOffering(row: ApiActivityLocation, api: Pick<ApiActivity, 'priceLabel'>): Offering {
   return {
-    locationSlug: location.slug,
+    locationSlug: row.location.slug,
     source: 'confirmed',
-    pricePerParticipant: toPrice(row.price) ?? toPrice(row.activity.basePrice),
-    duration: durationMinutes ? `${durationMinutes} min` : undefined,
-    meetingPoint: text(location.meetingPoint),
-    location: toLocation(location),
+    pricePerParticipant: hasConfirmedPrice(api) ? toPrice(row.price) : undefined,
+    duration: row.durationMinutes ? `${row.durationMinutes} min` : undefined,
+    meetingPoint: text(row.location.meetingPoint),
+    location: toLocation(row.location),
+    availability: row.availabilityStatus,
   }
 }

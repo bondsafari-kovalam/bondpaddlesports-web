@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
 import { ArrowRight, BookOpen, CalendarX, ChevronRight, GraduationCap, Handshake, MapPin, School, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import { AcademySubnav } from '@/components/academy/academy-nav'
-import { CourseCard, CourseVisual } from '@/components/academy/course-card'
+import { CourseCard, CourseStatusBadge, CourseVisual } from '@/components/academy/course-card'
 import { NotifyMeProvider } from '@/components/locations/notify-me'
 import { Eyebrow, focusRing } from '@/components/locations/primitives'
 import { HeroFilm } from '@/components/motion/ambient-video'
 import { HeroBackdrop } from '@/components/site/hero-backdrop'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
-import { CAMPUSES, COURSE_CATEGORIES, PARTNER_STATEMENT, courses, formatRupees, getCourse, type CourseCategoryId } from '@/lib/academy'
+import { CAMPUSES, PARTNER_STATEMENT, courseHref, courseStatusLabel, formatRupees, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
 import type { Film } from '@/lib/media'
 
@@ -112,9 +112,9 @@ export function AcademyAudienceCards() {
   )
 }
 
-export function CourseCategoryCard({ id }: { id: CourseCategoryId }) {
-  const category = COURSE_CATEGORIES.find((item) => item.id === id)!
-  const inCategory = courses.filter((course) => course.category === id)
+/** One category with its courses (`courses` already filtered to the category, in admin order; at least one). */
+export function CourseCategoryCard({ category, courses: inCategory }: { category: CourseCategory; courses: Course[] }) {
+  const id = category.id
   const prices = inCategory.map((course) => course.price).filter((price): price is number => !!price)
   return (
     <article className="group flex flex-col">
@@ -124,7 +124,7 @@ export function CourseCategoryCard({ id }: { id: CourseCategoryId }) {
           <h3 className="font-display text-3xl font-black tracking-tight">{category.name}</h3>
           {prices.length > 0 && <p className="shrink-0 text-xs text-slate">From <span className="font-semibold text-ink">{formatRupees(Math.min(...prices))}</span></p>}
         </div>
-        <p className="mt-2 max-w-md text-sm leading-6 text-slate">{category.summary}</p>
+        {category.summary && <p className="mt-2 max-w-md text-sm leading-6 text-slate">{category.summary}</p>}
         <ul className="mt-6 flex-1 divide-y divide-line border-y border-line text-sm">
           {inCategory.map((course) => (
             <li key={course.slug}>
@@ -160,20 +160,27 @@ export function CampusCards() {
   )
 }
 
-export function GuideProgrammeFeature({ ctaHref = '/academy/careers' }: { ctaHref?: string }) {
-  const programme = getCourse('bond-paddle-guide-programme')!
+export const GUIDE_PROGRAMME_SLUG = 'bond-paddle-guide-programme'
+
+/**
+ * The Bond Paddle Guide Programme: its catalogue entry (fee, status, description) and next date if one is scheduled.
+ * Rows without data are left out rather than shown empty.
+ */
+export function GuideProgrammeFeature({ programme, nextSession, ctaHref = '/academy/careers' }: { programme?: Course; nextSession?: CourseSession; ctaHref?: string }) {
+  const campus = nextSession && CAMPUSES.find((item) => item.id === nextSession.campus)?.name
   return (
     <div className="overflow-hidden rounded-3xl bg-ink text-white">
       <div className="grid gap-10 p-8 sm:p-12 lg:grid-cols-[1.3fr_1fr] lg:items-end lg:p-16">
         <div>
           <Eyebrow tone="cyan">Careers on the water</Eyebrow>
           <h2 className="mt-3 font-display text-4xl font-black tracking-tight sm:text-6xl"><RevealLines>Bond Paddle<br /><span className="text-sand">Guide Programme</span></RevealLines></h2>
-          <p className="mt-6 max-w-xl text-base leading-7 text-white/70">Bond’s professional guide-training programme for people who want to build a future on the water. Programme structure, schedule, entry requirements and training locations will be published once confirmed.</p>
+          <p className="mt-6 max-w-xl text-base leading-7 text-white/70">{programme?.description ?? 'Bond’s professional guide-training programme for people who want to build a future on the water. Programme structure, schedule, entry requirements and training locations will be published once confirmed.'}</p>
           <a href={ctaHref} className={`mt-8 ${goldButton}`}>Explore the guide programme <ArrowRight className="ml-2 size-4" aria-hidden /></a>
         </div>
         <dl className="divide-y divide-white/10 border-y border-white/10">
-          <div className="py-5"><dt className="text-xs text-white/60">Programme fee (2027 rate)</dt><dd className="mt-1 font-display text-5xl font-bold text-sand">{formatRupees(programme.price!)}</dd></div>
-          <div className="py-5"><dt className="text-xs text-white/60">Status</dt><dd className="mt-1 font-semibold">Dates coming soon</dd></div>
+          {programme?.price ? <div className="py-5"><dt className="text-xs text-white/60">Programme fee (2027 rate)</dt><dd className="mt-1 font-display text-5xl font-bold text-sand">{formatRupees(programme.price)}</dd></div> : null}
+          {nextSession && <div className="py-5"><dt className="text-xs text-white/60">Next intake</dt><dd className="mt-1 font-semibold">{formatSessionDate(nextSession.startDate, true)}{campus && ` · ${campus}`}</dd></div>}
+          {programme && <div className="py-5"><dt className="text-xs text-white/60">Status</dt><dd className="mt-1 font-semibold">{courseStatusLabel(programme)}</dd></div>}
         </dl>
       </div>
     </div>
@@ -189,8 +196,39 @@ export function PartnerNote() {
   )
 }
 
-export function FeaturedCourses() {
-  return <RevealGroup className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{courses.filter((course) => course.featured).map((course) => <CourseCard key={course.slug} course={course} />)}</RevealGroup>
+/** `courses`: the featured courses (GET /academy/courses?featured=true), in admin order. */
+export function FeaturedCourses({ courses }: { courses: Course[] }) {
+  return <RevealGroup className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{courses.map((course) => <CourseCard key={course.slug} course={course} />)}</RevealGroup>
+}
+
+/** "2027-03-10" → "Wed, 10 Mar" (or "Wed, 10 Mar 2027"), read as a calendar date so no time zone can shift it. */
+export function formatSessionDate(date: string, withYear = false) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined, timeZone: 'UTC' })
+}
+
+export type SessionItem = { session: CourseSession; course?: Course }
+
+/** Course dates as list rows: date and campus, course, price, places and status. Shared by the overview and the calendar. */
+export function SessionList({ items, withYear = false }: { items: SessionItem[]; withYear?: boolean }) {
+  return (
+    <ul className="space-y-3">
+      {items.map(({ session, course }) => {
+        const name = course?.name ?? session.courseName ?? session.courseSlug
+        const href = course ? courseHref(course) : `/academy/courses/${session.courseSlug}`
+        const full = session.status === 'full' || session.remaining === 0
+        return (
+          <li key={session.id} className="flex flex-col gap-3 rounded-2xl bg-white p-5 ring-1 ring-ink/5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold text-teal">{formatSessionDate(session.startDate, withYear)}{session.endDate && session.endDate !== session.startDate && ` – ${formatSessionDate(session.endDate, withYear)}`} · {CAMPUSES.find((c) => c.id === session.campus)?.name}</p>
+              <p className="mt-1 font-display text-lg font-bold">{name}</p>
+              {!full && session.remaining !== undefined && <p className="mt-0.5 text-xs text-slate">{session.remaining} {session.remaining === 1 ? 'place' : 'places'} left</p>}
+            </div>
+            <div className="flex items-center gap-3">{course?.price && <span className="font-bold text-teal-strong">{formatRupees(course.price)}</span>}{full ? <CourseStatusBadge status="fully-booked" /> : course && <CourseStatusBadge status={course.status} note={course.availabilityNote} />}<a href={href} className="text-sm font-bold text-teal">View details</a></div>
+          </li>
+        )
+      })}
+    </ul>
+  )
 }
 
 export function NoDatesState({ courseName }: { courseName?: string }) {

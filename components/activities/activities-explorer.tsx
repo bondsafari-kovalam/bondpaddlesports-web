@@ -1,17 +1,19 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowRight, Info, SearchX } from 'lucide-react'
+import { ArrowDown, ArrowRight, Info, Loader2, RotateCw, SearchX } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { ActivityCard, ActivityVisual } from '@/components/activities/activity-card'
 import { ActiveActivityChips, ActivityFilters, ActivitySearch, emptyActivityFilters, matchesActivityFilters, sortOptions, startingPriceSort, type ActivityFilterState, type SortKey } from '@/components/activities/activity-filters'
 import { IllustrativeLabel, LocationStatusBadge, focusRing } from '@/components/locations/primitives'
 import { AmbientVideo, HeroFilm } from '@/components/motion/ambient-video'
 import { Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
-import { activities as builtInActivities, activitiesAt, activityHref, formatDuration, withCover, type Activity, type ActivityCovers } from '@/lib/activities'
-import { locationHref, locations } from '@/lib/locations'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { activitiesAt, activityHref, formatDuration, offeringsFor, type Activity } from '@/lib/activities'
+import { locationHref, locations, type Location } from '@/lib/locations'
 import { ROUTES } from '@/lib/site'
 import { FILMS } from '@/lib/media'
+import { useActivitiesStore, type ActivitiesSource } from '@/store/activities.store'
 
 const shortName = (activity: Activity) => (activity.slug === 'stand-up-paddleboarding' ? 'SUP' : activity.name)
 
@@ -105,8 +107,26 @@ function ActivityShowcase({ items }: { items: Activity[] }) {
   )
 }
 
-function LocationAvailabilityOverview() {
-  const shown = locations.filter((location) => location.hasDetailPage)
+/**
+ * Locations with the activities they offer. From the API, built from each activity's GET /activities/{slug}/locations
+ * rows (no extra request); in fallback mode, the built-in locations and their preview pairings as before.
+ */
+function locationLineUps(activities: Activity[], source: ActivitiesSource): { location: Location; offered: Activity[] }[] {
+  if (source === 'fallback') return locations.filter((location) => location.hasDetailPage).map((location) => ({ location, offered: activitiesAt(location.slug) }))
+  const byLocation = new Map<string, { location: Location; offered: Activity[] }>()
+  for (const activity of activities) {
+    for (const { location } of offeringsFor(activity).filter((offering) => offering.source !== 'planned' && offering.location.hasDetailPage)) {
+      const entry = byLocation.get(location.slug) ?? { location, offered: [] }
+      if (!entry.offered.includes(activity)) entry.offered.push(activity)
+      byLocation.set(location.slug, entry)
+    }
+  }
+  return [...byLocation.values()]
+}
+
+function LocationAvailabilityOverview({ activities, source }: { activities: Activity[]; source: ActivitiesSource }) {
+  const lineUps = locationLineUps(activities, source)
+  if (lineUps.length === 0) return null
   return (
     <section className="px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="by-location">
       <div className="mx-auto max-w-7xl">
@@ -117,8 +137,7 @@ function LocationAvailabilityOverview() {
           </div>
           <p className="flex max-w-md gap-2 text-sm leading-6 text-slate"><Info className="mt-1 size-4 shrink-0 text-teal-strong" aria-hidden />Line-ups marked “preview” are demonstration pairings until Bond confirms what runs at each location.</p>
         </div>
-        <RevealGroup as="ul">{shown.map((location) => {
-            const offered = activitiesAt(location.slug)
+        <RevealGroup as="ul">{lineUps.map(({ location, offered }) => {
             return (
               <li key={location.slug} className="group grid gap-4 border-b border-line py-7 transition-colors hover:bg-paper-bright md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto] md:items-center md:gap-8 md:px-4">
                 <div>
@@ -144,12 +163,32 @@ function LocationAvailabilityOverview() {
   )
 }
 
-/** `covers`: admin cover images by slug, fetched on the server (they replace the built-in images). */
-const NO_COVERS: ActivityCovers = {}
+/** Shown above the list while the built-in catalogue stands in for the Admin Panel list. */
+function FallbackNotice() {
+  const loading = useActivitiesStore((state) => state.loading)
+  const retryFailed = useActivitiesStore((state) => state.retryFailed)
+  const load = useActivitiesStore((state) => state.load)
+  return (
+    <div role="status" className="mb-6 flex flex-col gap-3 rounded-2xl border border-sand/60 bg-sand-soft px-4 py-3 text-sm text-sand-ink sm:flex-row sm:items-center sm:justify-between">
+      <p className="flex gap-2 leading-6"><Info className="mt-1 size-4 shrink-0" aria-hidden />
+        <span>{retryFailed ? 'Still can’t reach our live activity list. ' : 'Live activity details couldn’t be loaded, so you’re seeing our standard line-up. '}Prices, locations and availability may differ.</span>
+      </p>
+      <button type="button" onClick={() => void load()} disabled={loading} className={`inline-flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white disabled:opacity-60 ${focusRing}`}>
+        {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RotateCw className="size-4" aria-hidden />}{loading ? 'Trying again…' : 'Try again'}
+      </button>
+    </div>
+  )
+}
 
-export function ActivitiesExplorer({ covers = NO_COVERS }: { covers?: ActivityCovers }) {
-  const activities = useMemo(() => builtInActivities.map((activity) => withCover(activity, covers)), [covers])
-  const featured = useMemo(() => activities.filter((activity) => activity.featured), [activities])
+export function ActivitiesExplorer() {
+  const activities = useActivitiesStore((state) => state.activities)
+  const categories = useActivitiesStore((state) => state.categories)
+  const source = useActivitiesStore((state) => state.source)
+  // Featured in the admin panel (or the built-in pick); if none are, the first few keep the showcase filled.
+  const featured = useMemo(() => {
+    const picked = activities.filter((activity) => activity.featured)
+    return picked.length ? picked : activities.slice(0, 3)
+  }, [activities])
   const [filters, setFilters] = useState<ActivityFilterState>(emptyActivityFilters)
   const [sort, setSort] = useState<SortKey>('recommended')
   const sorts = sortOptions(activities)
@@ -177,19 +216,23 @@ export function ActivitiesExplorer({ covers = NO_COVERS }: { covers?: ActivityCo
             <p className="text-sm text-slate" role="status" aria-live="polite"><span className="font-semibold text-ink">{results.length}</span> of {activities.length} activities</p>
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-full sm:w-64"><ActivitySearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} /></div>
-              <ActivityFilters activities={activities} filters={filters} setFilters={setFilters} resultCount={results.length} />
-              <label className="min-w-0 flex-1 sm:flex-none">
-                <span className="sr-only">Sort by</span>
-                <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className={`h-11 w-full rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink transition hover:border-ink ${focusRing}`}>
-                  {sorts.map((option) => <option key={option.value} value={option.value} disabled={!option.enabled}>{option.label}{option.enabled ? '' : ' (awaiting data)'}</option>)}
-                </select>
-              </label>
+              <ActivityFilters activities={activities} categories={categories} filters={filters} setFilters={setFilters} resultCount={results.length} />
+              <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+                <SelectMenu
+                  variant="pill"
+                  label="Sort by"
+                  value={sort}
+                  onChange={(value) => setSort(value as SortKey)}
+                  options={sorts.map((option) => ({ value: option.value, label: option.label, disabled: !option.enabled, note: option.enabled ? undefined : 'awaiting data' }))}
+                />
+              </div>
             </div>
           </div>
         </div>
 
         <div className="mx-auto max-w-7xl px-5 pb-8 pt-8 lg:px-8">
-          <ActiveActivityChips filters={filters} setFilters={setFilters} />
+          {source === 'fallback' && <FallbackNotice />}
+          <ActiveActivityChips activities={activities} filters={filters} setFilters={setFilters} />
           {results.length === 0 ? (
             <div className="mt-6 flex flex-col items-center rounded-3xl border border-dashed border-ink/15 px-6 py-20 text-center">
               <SearchX className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
@@ -203,7 +246,7 @@ export function ActivitiesExplorer({ covers = NO_COVERS }: { covers?: ActivityCo
         </div>
       </section>
 
-      <LocationAvailabilityOverview />
+      <LocationAvailabilityOverview activities={activities} source={source} />
     </>
   )
 }

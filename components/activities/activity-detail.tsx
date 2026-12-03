@@ -235,7 +235,7 @@ function ActivityLocationCard({ offering, activity }: { offering: ResolvedOfferi
           {location.waterTypes.length > 0 && <div><dt className="inline font-bold">Water: </dt><dd className="inline">{location.waterTypes.join(', ')}</dd></div>}
           {(offering.meetingPoint ?? location.meetingPoint) && <div><dt className="inline font-bold">Meeting point: </dt><dd className="inline">{offering.meetingPoint ?? location.meetingPoint}</dd></div>}
           {offering.duration && <div><dt className="inline font-bold">Duration: </dt><dd className="inline">{offering.duration}</dd></div>}
-          <div><dt className="inline font-bold">Price: </dt><dd className="inline">{price ? `${formatPrice(price)} incl. GST & charges` : 'Price to be confirmed'}</dd></div>
+          <div><dt className="inline font-bold">Price: </dt><dd className="inline">{price ? `${formatPrice(price)} incl. GST & charges` : activity.priceLabel ?? 'Price to be confirmed'}</dd></div>
           <div><dt className="inline font-bold">Next sessions: </dt><dd className="inline">{isOperating ? 'Shown once the booking engine is connected' : location.plannedOpening ?? location.phase ?? 'Dates to be confirmed'}</dd></div>
         </dl>
         <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
@@ -273,7 +273,7 @@ export function ActivityBookingPanel({ activity }: { activity: Activity }) {
   const bookable = bookableOfferings(activity)
   if (bookable.length > 0) {
     const prices = bookable.flatMap((offering) => offeringPrice(offering) ?? [])
-    return <BookCta title={`Book ${activity.name.toLowerCase()}`} fromPrice={prices.length ? Math.min(...prices) : activity.basePrice} href={bookingHref({ activity: activity.slug })} />
+    return <BookCta title={`Book ${activity.name.toLowerCase()}`} fromPrice={prices.length ? Math.min(...prices) : activity.basePrice} priceLabel={activity.priceLabel} href={bookingHref({ activity: activity.slug })} />
   }
   const planned = offeringsFor(activity).find((offering) => offering.location.status !== 'operating')
   return (

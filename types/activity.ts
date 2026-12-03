@@ -1,4 +1,5 @@
-import type { ApiDifficulty, ApiImage, ApiWaterType, DecimalString } from '@/types/location'
+import type { PageQuery } from '@/types/api'
+import type { ApiDifficulty, ApiImage, ApiWaterType, DecimalString, LocationSummary } from '@/types/location'
 
 /** GET /activities/{slug} (GET /activities rows are the same without `images`). */
 export type ApiActivity = {
@@ -30,4 +31,30 @@ export type ApiActivity = {
   category: { name: string; slug: string } | null
   featuredImage: ApiImage | null
   images?: ApiImage[]
+}
+
+export type ActivityQuery = PageQuery & {
+  /** `recommended` is the display order set in the Admin Panel. */
+  sort?: 'recommended'
+  order?: 'asc' | 'desc'
+}
+
+/** GET /activity-categories row. */
+export type ApiActivityCategory = {
+  name: string
+  slug: string
+  description: string | null
+  activityCount: number
+}
+
+/** GET /activities/{slug}/locations row: a published location offering the activity, with its own values. */
+export type ApiActivityLocation = {
+  location: LocationSummary
+  price: DecimalString | null
+  currency: string
+  durationMinutes: number | null
+  minParticipants: number | null
+  maxParticipants: number | null
+  /** `discontinued` offerings are never returned on the public API. */
+  availabilityStatus: 'available' | 'coming_soon' | 'temporarily_unavailable'
 }

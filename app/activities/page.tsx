@@ -4,7 +4,8 @@ import { ActivityFinalCTA } from '@/components/activities/activity-detail'
 import { NotifyMeProvider } from '@/components/locations/notify-me'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
-import { getActivityCovers } from '@/services/activity.service'
+import { FALLBACK_DIRECTORY, getActivityDirectory } from '@/services/activity.service'
+import { ActivitiesStoreProvider, type ActivitiesInit } from '@/store/activities.store'
 
 const description = 'Kayaking, canoeing, stand-up paddleboarding and more. Find your rhythm on the water with Bond Safari Paddle Sports in Kerala, and see which locations offer each experience.'
 
@@ -15,19 +16,31 @@ export const metadata: Metadata = {
   openGraph: { title: 'Activities | Bond Safari Paddle Sports', description, url: '/activities', type: 'website' },
 }
 
-// Cover images come from the admin panel; their presigned URLs last an hour.
+// Activities come from the admin panel; their image URLs are presigned for an hour.
 export const revalidate = 60
 
+/** The admin panel's list in recommended order, or the built-in catalogue (with a notice and retry) if the API fails. */
+async function loadActivities(): Promise<ActivitiesInit> {
+  try {
+    return { ...(await getActivityDirectory()), source: 'api' }
+  } catch (error) {
+    console.error('[activities] loading the activity list failed; showing the built-in catalogue:', error)
+    return { ...FALLBACK_DIRECTORY, source: 'fallback' }
+  }
+}
+
 export default async function ActivitiesPage() {
-  const covers = await getActivityCovers()
+  const initial = await loadActivities()
   return (
-    <NotifyMeProvider>
-      <main className="min-h-screen overflow-x-clip bg-paper text-ink">
-        <SiteHeader />
-        <ActivitiesExplorer covers={covers} />
-        <ActivityFinalCTA bookHref="/locations" />
-        <SiteFooter />
-      </main>
-    </NotifyMeProvider>
+    <ActivitiesStoreProvider initial={initial}>
+      <NotifyMeProvider>
+        <main className="min-h-screen overflow-x-clip bg-paper text-ink">
+          <SiteHeader />
+          <ActivitiesExplorer />
+          <ActivityFinalCTA bookHref="/locations" />
+          <SiteFooter />
+        </main>
+      </NotifyMeProvider>
+    </ActivitiesStoreProvider>
   )
 }

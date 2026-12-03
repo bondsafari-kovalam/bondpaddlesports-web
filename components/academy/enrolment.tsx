@@ -6,7 +6,7 @@ import { CheckboxField, DemoBanner, SelectField, TextField, primaryButton } from
 import { CourseAction, CoursePrice } from '@/components/academy/course-card'
 import { Pending, focusRing } from '@/components/locations/primitives'
 import { BALANCE_DUE_DAYS_BEFORE, CAMPUSES, formatRupees, type Course, type CourseSession } from '@/lib/academy'
-import { ENROLMENT_STATUS, createEnrolment, getCourseSessions, paymentOptions, type DocumentKind, type EnrolmentStatus } from '@/lib/academy-service'
+import { ENROLMENT_STATUS, createEnrolment, paymentOptions, type DocumentKind, type EnrolmentStatus } from '@/lib/academy-service'
 
 const toneStyles = { neutral: 'bg-mist text-slate-strong', pending: 'bg-sand-soft text-sand-ink', good: 'bg-success-soft text-success', bad: 'bg-danger-soft text-danger' }
 
@@ -86,8 +86,8 @@ function ageOn(dob: string) {
   return age
 }
 
-export function CourseEnrolmentStepper({ course }: { course: Course }) {
-  const sessions = getCourseSessions(course.slug)
+/** `sessions`: the course's upcoming dates (GET /academy/batches?course=). Enrolment itself isn't connected yet. */
+export function CourseEnrolmentStepper({ course, sessions }: { course: Course; sessions: CourseSession[] }) {
   const [demo, setDemo] = useState(false)
   const [step, setStep] = useState(0)
   const [sessionId, setSessionId] = useState('')

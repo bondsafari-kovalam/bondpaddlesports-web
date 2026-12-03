@@ -11,13 +11,16 @@ import { BOOKING_ENGINE_CONNECTED } from '@/lib/booking-config'
 import { FILMS, type Film } from '@/lib/media'
 
 export type ActivityCategory = 'Paddling' | 'Guided experience' | 'Private session' | 'White-water'
-export type ActivityStatus = 'available' | 'opening-soon' | 'coming-soon' | 'no-sessions'
+export type ActivityStatus = 'available' | 'opening-soon' | 'coming-soon' | 'temporarily-unavailable' | 'no-sessions'
+/** An admin-panel offering's status at one location (GET /activities/{slug}/locations `availabilityStatus`). */
+export type OfferingAvailability = 'available' | 'coming_soon' | 'temporarily_unavailable'
 export type NextStep = 'academy' | 'membership' | 'season-pass' | 'longer-experience'
 
 export const ACTIVITY_STATUS_LABELS: Record<ActivityStatus, string> = {
   available: 'Available to book',
   'opening-soon': 'Opening soon',
   'coming-soon': 'Coming soon',
+  'temporarily-unavailable': 'Temporarily unavailable',
   'no-sessions': 'No sessions currently listed',
 }
 
@@ -33,6 +36,8 @@ export type Offering = {
   meetingPoint?: string
   /** Set for offerings that come from the API, whose location may not be in the built-in list. */
   location?: Location
+  /** The admin panel's status for this activity at this location; built-in pairings have none. */
+  availability?: OfferingAvailability
 }
 
 export type Faq = { question: string; answer?: string }
@@ -53,6 +58,8 @@ export type Activity = {
   /** `focus` is the CSS object-position that keeps the subject in frame when the loop is cropped tall. */
   ambientVideo?: Film
   offerings: Offering[]
+  /** The activity's own water types from the admin panel; otherwise derived from its locations. */
+  waterTypes?: WaterType[]
   durationMinutes?: number
   skillLevel?: 'Beginner' | 'Intermediate' | 'Advanced' | 'All levels'
   minimumAge?: string
@@ -234,7 +241,7 @@ export const activities: Activity[] = [
 ]
 
 export const ACTIVITY_CATEGORIES: ActivityCategory[] = ['Paddling', 'Guided experience', 'Private session', 'White-water']
-export const ACTIVITY_STATUSES: ActivityStatus[] = ['available', 'opening-soon', 'coming-soon', 'no-sessions']
+export const ACTIVITY_STATUSES: ActivityStatus[] = ['available', 'opening-soon', 'coming-soon', 'temporarily-unavailable', 'no-sessions']
 
 /** Cover images set in the admin panel, keyed by activity slug (see services/activity.service.ts). */
 export type ActivityCovers = Record<string, LocationImage>
@@ -288,17 +295,24 @@ export function activitiesAt(locationSlug: string) {
 /**
  * "Available to book" requires a confirmed offering at an operating location AND a connected
  * booking engine. Demo pairings never make an activity bookable.
+ *
+ * Admin-panel offerings carry their own status per location (`availability`): only `available` ones count as
+ * running; `temporarily_unavailable` and `coming_soon` ones show as such when nothing else is running.
  */
 export function activityStatus(activity: Activity): ActivityStatus {
   const resolved = offeringsFor(activity)
-  if (BOOKING_ENGINE_CONNECTED && resolved.some((o) => o.source === 'confirmed' && o.location.status === 'operating')) return 'available'
-  if (resolved.some((o) => o.location.status === 'operating')) return 'no-sessions'
-  if (resolved.some((o) => o.location.status === 'opening-soon')) return 'opening-soon'
-  if (resolved.some((o) => o.location.status === 'coming-soon')) return 'coming-soon'
+  const running = resolved.filter((o) => (o.availability ?? 'available') === 'available')
+  if (BOOKING_ENGINE_CONNECTED && running.some((o) => o.source === 'confirmed' && o.location.status === 'operating')) return 'available'
+  if (running.some((o) => o.location.status === 'operating')) return 'no-sessions'
+  if (resolved.some((o) => o.availability === 'temporarily_unavailable' && o.location.status === 'operating')) return 'temporarily-unavailable'
+  if (running.some((o) => o.location.status === 'opening-soon')) return 'opening-soon'
+  if (resolved.some((o) => o.availability === 'coming_soon' || o.location.status === 'coming-soon')) return 'coming-soon'
   return 'no-sessions'
 }
 
+/** The activity's own water types from the admin panel; built-in activities fall back to their locations' water. */
 export function waterTypesFor(activity: Activity): WaterType[] {
+  if (activity.waterTypes?.length) return activity.waterTypes
   return [...new Set(offeringsFor(activity).flatMap((offering) => offering.location.waterTypes))]
 }
 

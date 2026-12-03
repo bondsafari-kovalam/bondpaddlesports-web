@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next'
-import { courseHref, courses } from '@/lib/academy'
 import { SHOP_CATEGORIES, categoryHref, productHref, products } from '@/lib/shop'
 import { activities, activityHref } from '@/lib/activities'
 import { locationService } from '@/services/location.service'
+import { getCourseSlugs } from '@/services/academy.service'
 import { SITE_URL } from '@/lib/site'
 
 // Location pages come from the API, so the sitemap refreshes with them.
@@ -29,7 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/locations`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${SITE_URL}/activities`, changeFrequency: 'weekly', priority: 0.9 },
     ...['', '/courses', '/qualification-pathway', '/calendar', '/careers', '/schools', '/certificate-check'].map((path) => ({ url: `${SITE_URL}/academy${path}`, changeFrequency: 'weekly' as const, priority: 0.8 })),
-    ...courses.map((course) => ({ url: `${SITE_URL}${courseHref(course)}`, changeFrequency: 'weekly' as const, priority: 0.7 })),
+    ...(await getCourseSlugs()).map((slug) => ({ url: `${SITE_URL}/academy/courses/${slug}`, changeFrequency: 'weekly' as const, priority: 0.7 })),
     { url: `${SITE_URL}/safety-responsible-tourism`, changeFrequency: 'monthly' as const, priority: 0.7 },
     { url: `${SITE_URL}/contact`, changeFrequency: 'monthly' as const, priority: 0.7 },
     { url: `${SITE_URL}/gallery-reviews`, changeFrequency: 'monthly' as const, priority: 0.6 },

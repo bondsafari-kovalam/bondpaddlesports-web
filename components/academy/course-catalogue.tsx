@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { CourseCard } from '@/components/academy/course-card'
 import { focusRing } from '@/components/locations/primitives'
-import { CAMPUSES, COURSE_CATEGORIES, COURSE_STATUS_LABELS, courseSessions, courses, type Course } from '@/lib/academy'
+import { CAMPUSES, COURSE_STATUS_LABELS, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
 import { RevealGroup } from '@/components/motion/reveal'
 
 type Filters = { query: string; category: string; discipline: string; level: string; campus: string; month: string; price: string; status: string }
@@ -21,28 +21,35 @@ const PRICE_BANDS = [
 const monthKey = (iso: string) => iso.slice(0, 7)
 const monthLabel = (key: string) => new Date(`${key}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 
-const matchers: Record<FacetKey, (course: Course, value: string) => boolean> = {
-  category: (c, v) => c.category === v,
-  discipline: (c, v) => c.discipline === v,
-  level: (c, v) => c.level === v,
-  campus: (c, v) => !!c.campuses?.includes(v as never) || courseSessions.some((s) => s.courseSlug === c.slug && s.campus === v),
-  month: (c, v) => courseSessions.some((s) => s.courseSlug === c.slug && monthKey(s.startDate) === v),
-  price: (c, v) => !!c.price && !!PRICE_BANDS.find((band) => band.value === v)?.test(c.price),
-  status: (c, v) => c.status === v,
+type Matchers = Record<FacetKey, (course: Course, value: string) => boolean>
+
+/** The loaded catalogue: courses and categories in admin order, plus upcoming dates (for the campus and month facets). */
+type Catalogue = { courses: Course[]; categories: CourseCategory[]; sessions: CourseSession[] }
+
+function createMatchers(sessions: CourseSession[]): Matchers {
+  return {
+    category: (c, v) => c.category === v,
+    discipline: (c, v) => c.discipline === v,
+    level: (c, v) => c.level === v,
+    campus: (c, v) => !!c.campuses?.includes(v as never) || sessions.some((s) => s.courseSlug === c.slug && s.campus === v),
+    month: (c, v) => sessions.some((s) => s.courseSlug === c.slug && monthKey(s.startDate) === v),
+    price: (c, v) => !!c.price && !!PRICE_BANDS.find((band) => band.value === v)?.test(c.price),
+    status: (c, v) => c.status === v,
+  }
 }
 
-function matches(course: Course, filters: Filters, ignore?: FacetKey) {
+function matches(course: Course, filters: Filters, matchers: Matchers, ignore?: FacetKey) {
   const query = filters.query.trim().toLowerCase()
   if (query && ![course.name, course.summary, course.level, course.discipline ?? ''].some((value) => value.toLowerCase().includes(query))) return false
   return (Object.keys(matchers) as FacetKey[]).every((key) => key === ignore || !filters[key] || matchers[key](course, filters[key]))
 }
 
 /** Facets whose data does not exist yet (campus, month) are hidden rather than shown empty. */
-function facetOptions(): { key: FacetKey; label: string; options: { value: string; label: string }[] }[] {
-  const months = [...new Set(courseSessions.map((s) => monthKey(s.startDate)))].sort()
-  const campusIds = new Set([...courses.flatMap((c) => c.campuses ?? []), ...courseSessions.map((s) => s.campus)])
+function facetOptions({ courses, categories, sessions }: Catalogue): { key: FacetKey; label: string; options: { value: string; label: string }[] }[] {
+  const months = [...new Set(sessions.map((s) => monthKey(s.startDate)))].sort()
+  const campusIds = new Set([...courses.flatMap((c) => c.campuses ?? []), ...sessions.map((s) => s.campus)])
   return [
-    { key: 'category' as const, label: 'Category', options: COURSE_CATEGORIES.map((c) => ({ value: c.id, label: c.name })) },
+    { key: 'category' as const, label: 'Category', options: categories.map((c) => ({ value: c.id, label: c.name })) },
     { key: 'discipline' as const, label: 'Craft or discipline', options: [...new Set(courses.map((c) => c.discipline).filter(Boolean))].map((d) => ({ value: d!, label: d! })) },
     { key: 'level' as const, label: 'Qualification level', options: [...new Set(courses.map((c) => c.level))].map((l) => ({ value: l, label: l })) },
     { key: 'campus' as const, label: 'Location', options: CAMPUSES.filter((c) => campusIds.has(c.id)).map((c) => ({ value: c.id, label: c.name })) },
@@ -52,11 +59,11 @@ function facetOptions(): { key: FacetKey; label: string; options: { value: strin
   ].filter((facet) => facet.options.length > 0)
 }
 
-function Selects({ filters, setFilters }: { filters: Filters; setFilters: (f: Filters) => void }) {
+function Selects({ filters, setFilters, catalogue, matchers }: { filters: Filters; setFilters: (f: Filters) => void; catalogue: Catalogue; matchers: Matchers }) {
   return (
     <>
-      {facetOptions().map(({ key, label, options }) => {
-        const pool = courses.filter((course) => matches(course, filters, key))
+      {facetOptions(catalogue).map(({ key, label, options }) => {
+        const pool = catalogue.courses.filter((course) => matches(course, filters, matchers, key))
         return (
           <label key={key} className="rounded-2xl border border-line bg-paper-bright px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate focus-within:ring-2 focus-within:ring-teal">
             {label}
@@ -84,7 +91,10 @@ export function CourseSearch({ value, onChange, tone = 'light' }: { value: strin
   )
 }
 
-export function CourseCatalogue() {
+/** Every published course with search and facet filters; `?category=`, `?level=` etc. in the URL preselect a filter. */
+export function CourseCatalogue({ courses, categories, sessions }: Catalogue) {
+  const catalogue = useMemo(() => ({ courses, categories, sessions }), [courses, categories, sessions])
+  const matchers = useMemo(() => createMatchers(sessions), [sessions])
   const [filters, setFilters] = useState<Filters>(empty)
   const [ready, setReady] = useState(false)
 
@@ -110,7 +120,7 @@ export function CourseCatalogue() {
     else drawerRef.current?.close()
   }, [drawerOpen])
 
-  const results = useMemo(() => courses.filter((course) => matches(course, filters)), [filters])
+  const results = useMemo(() => courses.filter((course) => matches(course, filters, matchers)), [courses, filters, matchers])
   const active = (Object.keys(filters) as (keyof Filters)[]).filter((key) => filters[key])
 
   return (
@@ -123,7 +133,7 @@ export function CourseCatalogue() {
           </div>
           <div className="hidden gap-3 lg:grid lg:grid-cols-[1.4fr_repeat(5,1fr)]">
             <CourseSearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} />
-            <Selects filters={filters} setFilters={setFilters} />
+            <Selects filters={filters} setFilters={setFilters} catalogue={catalogue} matchers={matchers} />
           </div>
         </div>
       </div>
@@ -131,7 +141,7 @@ export function CourseCatalogue() {
       <dialog ref={drawerRef} onClose={() => setDrawerOpen(false)} aria-label="Filter courses" className="mb-0 mt-auto w-full max-w-none rounded-t-3xl bg-white p-0 text-ink backdrop:bg-ink/60 lg:hidden">
         <div className="max-h-[85vh] overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-xl font-bold">Filter courses</h2><button type="button" onClick={() => setDrawerOpen(false)} className={`flex size-11 items-center justify-center rounded-full border border-line ${focusRing}`} aria-label="Close filters"><X className="size-4" /></button></div>
-          <div className="grid gap-3"><Selects filters={filters} setFilters={setFilters} /></div>
+          <div className="grid gap-3"><Selects filters={filters} setFilters={setFilters} catalogue={catalogue} matchers={matchers} /></div>
           <div className="mt-5 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setFilters({ ...empty, query: filters.query })} className={`min-h-12 rounded-2xl border border-line text-sm font-bold ${focusRing}`}>Clear filters</button>
             <button type="button" onClick={() => setDrawerOpen(false)} className={`min-h-12 rounded-2xl bg-ink text-sm font-extrabold text-white ${focusRing}`}>Show {results.length} courses</button>
@@ -153,12 +163,12 @@ export function CourseCatalogue() {
           </div>
         ) : (
           <div className="space-y-14">
-            {COURSE_CATEGORIES.map((category) => {
+            {categories.map((category) => {
               const inCategory = results.filter((course) => course.category === category.id)
               if (!inCategory.length) return null
               return (
                 <div key={category.id}>
-                  <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-2xl font-bold">{category.name}</h2><p className="text-sm text-slate">{category.summary}</p></div>
+                  <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-2xl font-bold">{category.name}</h2>{category.summary && <p className="text-sm text-slate">{category.summary}</p>}</div>
                   <RevealGroup className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{inCategory.map((course) => <CourseCard key={course.slug} course={course} />)}</RevealGroup>
                 </div>
               )

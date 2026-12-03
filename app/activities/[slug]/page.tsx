@@ -24,8 +24,7 @@ import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
 import { activities, activityHref, getActivity as getBuiltInActivity, withCover, type Activity } from '@/lib/activities'
 import { SITE_NAME, SITE_URL } from '@/lib/site'
-import { toActivity } from '@/lib/mappers/activity.mapper'
-import { activityService, getActivityCovers, getActivityDetail, getActivityOfferings } from '@/services/activity.service'
+import { activityService, getActivityCovers, getActivityDetail, toActivityWithOfferings } from '@/services/activity.service'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -47,10 +46,8 @@ const getActivity = cache(async (slug: string): Promise<Activity | undefined> =>
     console.error(`[activities] GET /activities/${slug} failed; using the built-in entry:`, error)
   }
   if (!api) return base && withCover(base, await getActivityCovers())
-  const activity = toActivity(api, base)
-  const offerings = await getActivityOfferings(slug)
-  // Real offerings from the admin panel replace the built-in preview pairings; planned ones are kept.
-  return offerings?.length ? { ...activity, offerings: [...offerings, ...activity.offerings.filter((o) => o.source === 'planned')] } : activity
+  // Where it runs: one GET /activities/{slug}/locations call; those offerings replace the built-in preview pairings.
+  return toActivityWithOfferings(api)
 })
 
 export async function generateStaticParams() {

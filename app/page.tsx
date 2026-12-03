@@ -8,6 +8,7 @@ import { ExpandingFilm, ScrollRevealText } from '@/components/motion/scroll-stor
 import { FILMS } from '@/lib/media'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
+import { FALLBACK_SEARCH_LOCATIONS, getSearchLocations, type SearchLocation } from '@/services/booking-search.service'
 
 // Re-fetch API data (locations) at most once a minute.
 export const revalidate = 60
@@ -79,14 +80,27 @@ function MembershipCard({ tier, delay }: { tier: (typeof memberships)[number]; d
   )
 }
 
-export default function Page() {
+/** The booking panel's choices from the Admin Panel, or the built-in ones if the API is unreachable or lists none. */
+async function loadSearchLocations(): Promise<{ locations: SearchLocation[]; source: 'api' | 'fallback' }> {
+  try {
+    const locations = await getSearchLocations()
+    if (locations.length) return { locations, source: 'api' }
+    console.error('[home] the API lists no operating location with an available activity; showing the built-in choices.')
+  } catch (error) {
+    console.error('[home] loading booking search choices failed; showing the built-in choices:', error)
+  }
+  return { locations: FALLBACK_SEARCH_LOCATIONS, source: 'fallback' }
+}
+
+export default async function Page() {
+  const search = await loadSearchLocations()
   return (
     <main className="min-h-screen overflow-x-clip bg-paper text-ink">
       <SiteHeader />
 
       <HomeHero />
 
-      <HomeBooking />
+      <HomeBooking locations={search.locations} source={search.source} />
 
       <section className="mx-auto max-w-6xl px-5 py-28 lg:px-8 lg:py-40" aria-label="Our story">
         <p className="mb-8 text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Kerala, from the water</p>
