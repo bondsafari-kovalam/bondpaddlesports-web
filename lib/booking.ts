@@ -1,7 +1,6 @@
 /**
- * Booking adapter. The shared Bond booking engine is not connected yet, so `getAvailability`
- * returns clearly flagged demonstration data. Replace the body with an engine call (server-side,
- * so no keys reach the browser) and return `source: 'live'`.
+ * Booking adapter. With BOOKING_ENGINE_CONNECTED the booking flow loads real sessions (GET /sessions, see
+ * `toLiveSession` and `liveAvailability`); otherwise `getAvailability` returns clearly flagged demonstration data.
  *
  * Production journey owned by the engine: activity + location → date + session → participants →
  * full price → extras → participant details → terms + waivers → payment → booking reference.
@@ -10,6 +9,7 @@
  */
 
 import { activitiesAt } from '@/lib/activities'
+import type { ApiSession } from '@/types/session'
 export { BOOKING_ENGINE_CONNECTED } from '@/lib/booking-config'
 
 export type Session = {
@@ -19,6 +19,13 @@ export type Session = {
   seatsRemaining: number
   /** Undefined means the price is not configured: show "Price to be confirmed". */
   pricePerParticipant?: number
+  /** Live sessions only: each belongs to one activity, with its own party limits and exact price. */
+  activitySlug?: string
+  minPerBooking?: number
+  maxPerBooking?: number
+  /** Per person, exact minor units (paise) as a string */
+  priceMinor?: string
+  currency?: string
 }
 
 export type AddOn = { id: string; name: string; price: number }
@@ -52,6 +59,36 @@ export function getAvailability(locationSlug: string, date: string, pricePerPart
     addOns: [],
     childPricing: false,
     taxRate: 0.18,
+    mandatoryCharges: [],
+    membershipBenefits: false,
+  }
+}
+
+/** A bookable session from GET /sessions, in the shape the booking flow shows. */
+export function toLiveSession(session: ApiSession): Session {
+  return {
+    id: session.id,
+    label: `${session.localStartTime}–${session.localEndTime}`,
+    start: `${session.durationMinutes} min`,
+    seatsRemaining: session.remainingSeats,
+    pricePerParticipant: Number(session.price.amount),
+    activitySlug: session.activity.slug,
+    minPerBooking: session.minPerBooking,
+    maxPerBooking: Math.min(session.maxPerBooking, session.remainingSeats),
+    priceMinor: session.price.amountMinor,
+    currency: session.price.currency,
+  }
+}
+
+/** Live availability: real sessions; prices are final (the server adds nothing at checkout), so no demo tax or charges. */
+export function liveAvailability(locationSlug: string, sessions: Session[]): Availability {
+  return {
+    source: 'live',
+    activities: activitiesAt(locationSlug).map((activity) => activity.name),
+    sessions,
+    addOns: [],
+    childPricing: false,
+    taxRate: 0,
     mandatoryCharges: [],
     membershipBenefits: false,
   }

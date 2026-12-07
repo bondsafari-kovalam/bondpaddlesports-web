@@ -18,7 +18,8 @@ export type ApiPaged<T> = ApiSuccess<T[]> & {
 
 export type ApiErrorBody = {
   success: false
-  error: { code: string; message: string; requestId?: string }
+  /** `details`: field errors (an array) or extra facts, e.g. `{ reason }` for PAYMENT_VERIFICATION_FAILED. */
+  error: { code: string; message: string; requestId?: string; details?: unknown }
 }
 
 export type PageQuery = {

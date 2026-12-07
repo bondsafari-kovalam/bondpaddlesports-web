@@ -32,7 +32,8 @@ type DatePickerProps = {
   }
 }
 
-const STATE_LABEL: Partial<Record<CalendarDayState, string>> = { available: 'sessions available', full: 'sessions full' }
+/** Every calendar state (GET /availability/calendar): available and full get a dot; closed is announced; none says nothing. */
+const STATE_LABEL: Record<CalendarDayState, string | null> = { available: 'sessions available', full: 'sessions full', closed: 'closed', none: null }
 
 export function DatePicker({ value, onChange, availability }: DatePickerProps) {
   const today = startOfDay(new Date())
@@ -134,7 +135,7 @@ export function DatePicker({ value, onChange, availability }: DatePickerProps) {
                   }`}
                 >
                   {date.getDate()}
-                  {stateLabel && (
+                  {(state === 'available' || state === 'full') && (
                     <span
                       aria-hidden
                       className={`absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full ${selected ? 'bg-white' : state === 'available' ? 'bg-teal' : 'bg-slate-light'}`}

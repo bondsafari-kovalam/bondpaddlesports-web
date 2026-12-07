@@ -16,6 +16,29 @@ export const endpoints = {
   activityCategories: {
     list: () => '/activity-categories',
   },
+  sessions: {
+    /** Bookable sessions, filtered by `location` / `activity` slug and `from`–`to` (at most 62 days). */
+    list: () => '/sessions',
+    detail: (id: string) => `/sessions/${s(id)}`,
+  },
+  bookings: {
+    /** Server-computed price, deposit and balance for a session and party size; saves nothing. */
+    quote: () => '/bookings/quote',
+    /** One session (Idempotency-Key header); holds seats while awaiting payment. */
+    create: () => '/bookings',
+    /** Several sessions in one transaction, one access token (Idempotency-Key header). */
+    group: () => '/bookings/group',
+    /** X-Booking-Token header */
+    detail: (reference: string) => `/bookings/${s(reference)}`,
+    /** X-Booking-Token header */
+    cancel: (reference: string) => `/bookings/${s(reference)}/cancel`,
+  },
+  payments: {
+    /** Razorpay order for a booking's or group's deposit (X-Booking-Token header). */
+    order: () => '/payments/order',
+    /** Checks Razorpay's signature and confirms the booking. */
+    verify: () => '/payments/verify',
+  },
   availability: {
     /** Per-day session availability for a location (and optionally one activity); at most 93 days per request. */
     calendar: () => '/availability/calendar',

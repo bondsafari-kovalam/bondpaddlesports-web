@@ -13,7 +13,8 @@ export type ApiCalendarDay = {
 }
 
 export type CalendarQuery = {
-  location: string
+  /** Location slug; omit for every location. */
+  location?: string
   activity?: string
   /** YYYY-MM-DD, inclusive; `from`–`to` may span at most 93 days. */
   from: string

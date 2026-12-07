@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { BookCta } from '@/components/booking/book-cta'
+import { UpcomingSessions } from '@/components/booking/upcoming-sessions'
 import { ActivityCard, ActivityVisual } from '@/components/activities/activity-card'
 import { LocationImageFallback } from '@/components/locations/location-card'
 import { NotifyMeButton } from '@/components/locations/notify-me'
@@ -53,8 +54,9 @@ function valueOrPending(value: ReactNode | undefined) {
   return IS_DEV ? <Pending>Details to be confirmed</Pending> : null
 }
 
+/** Offerings the API confirms at an operating location: the only ones the booking flow can book. */
 function bookableOfferings(activity: Activity) {
-  return offeringsFor(activity).filter((offering) => offering.source !== 'planned' && offering.location.status === 'operating')
+  return offeringsFor(activity).filter((offering) => offering.source === 'confirmed' && offering.location.status === 'operating')
 }
 
 /** Full-bleed hero, matching the location page: the admin cover (or the ambient film) behind the title. */
@@ -236,11 +238,11 @@ function ActivityLocationCard({ offering, activity }: { offering: ResolvedOfferi
           {(offering.meetingPoint ?? location.meetingPoint) && <div><dt className="inline font-bold">Meeting point: </dt><dd className="inline">{offering.meetingPoint ?? location.meetingPoint}</dd></div>}
           {offering.duration && <div><dt className="inline font-bold">Duration: </dt><dd className="inline">{offering.duration}</dd></div>}
           <div><dt className="inline font-bold">Price: </dt><dd className="inline">{price ? `${formatPrice(price)} incl. GST & charges` : activity.priceLabel ?? 'Price to be confirmed'}</dd></div>
-          <div><dt className="inline font-bold">Next sessions: </dt><dd className="inline">{isOperating ? 'Shown once the booking engine is connected' : location.plannedOpening ?? location.phase ?? 'Dates to be confirmed'}</dd></div>
+          <div><dt className="inline font-bold">Next sessions: </dt><dd className="inline">{isOperating ? <a href="#book" className="font-semibold text-teal hover:underline">See upcoming sessions</a> : location.plannedOpening ?? location.phase ?? 'Dates to be confirmed'}</dd></div>
         </dl>
         <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
           <a href={location.hasDetailPage ? locationHref(location) : ROUTES.locations} className={`inline-flex min-h-11 items-center text-sm font-bold text-ink hover:text-teal ${focusRing}`}>View location <ArrowRight className="ml-1 size-4" aria-hidden /></a>
-          {isOperating
+          {isOperating && offering.source === 'confirmed'
             ? <a href={bookingHref({ location: location.slug, activity: activity.slug })} className={`ml-auto inline-flex min-h-11 items-center rounded-full bg-sand px-5 text-xs font-extrabold uppercase tracking-[0.1em] text-ink ${focusRing}`} aria-label={`Book ${activity.name} at ${location.name}`}>Book this experience</a>
             : <NotifyMeButton name={location.name} slug={location.slug} className="ml-auto min-h-11" />}
         </div>
@@ -273,7 +275,12 @@ export function ActivityBookingPanel({ activity }: { activity: Activity }) {
   const bookable = bookableOfferings(activity)
   if (bookable.length > 0) {
     const prices = bookable.flatMap((offering) => offeringPrice(offering) ?? [])
-    return <BookCta title={`Book ${activity.name.toLowerCase()}`} fromPrice={prices.length ? Math.min(...prices) : activity.basePrice} priceLabel={activity.priceLabel} href={bookingHref({ activity: activity.slug })} />
+    return (
+      <div className="space-y-5">
+        <BookCta title={`Book ${activity.name.toLowerCase()}`} fromPrice={prices.length ? Math.min(...prices) : activity.basePrice} priceLabel={activity.priceLabel} href={bookingHref({ activity: activity.slug })} />
+        <UpcomingSessions activity={activity.slug} />
+      </div>
+    )
   }
   const planned = offeringsFor(activity).find((offering) => offering.location.status !== 'operating')
   return (

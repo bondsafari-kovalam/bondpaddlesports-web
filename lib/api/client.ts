@@ -22,6 +22,10 @@ export class ApiError extends Error {
     readonly status?: number,
     readonly code?: string,
     readonly requestId?: string,
+    /** The API's `error.details`, when it sent any. */
+    readonly details?: unknown,
+    /** Seconds to wait, from the Retry-After header of a 429 / 503. */
+    readonly retryAfter?: number,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -50,6 +54,15 @@ if (LOG_API) {
   })
 }
 
+/** Retry-After as seconds (the API sends a number; an HTTP date is also accepted). */
+function retryAfterSeconds(value: unknown): number | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined
+  const seconds = Number(value)
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds
+  const date = Date.parse(String(value))
+  return Number.isNaN(date) ? undefined : Math.max(0, Math.round((date - Date.now()) / 1000))
+}
+
 api.interceptors.response.use(
   (response) => {
     logCall(response.config, response.status)
@@ -59,7 +72,7 @@ api.interceptors.response.use(
     logCall(error.config, error.response?.status ?? error.code ?? 'ERR')
     const body = error.response?.data?.error
     return Promise.reject(
-      new ApiError(body?.message ?? error.message, error.response?.status, body?.code ?? error.code, body?.requestId),
+      new ApiError(body?.message ?? error.message, error.response?.status, body?.code ?? error.code, body?.requestId, body?.details, retryAfterSeconds(error.response?.headers?.['retry-after'])),
     )
   },
 )

@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api/client'
 import { availabilityService } from '@/services/booking-search.service'
 import type { CalendarDayState } from '@/types/availability'
 
-/** One month of one search: `location|activity|YYYY-MM` ('' activity = any). */
+/** One month of one search: `location|activity|YYYY-MM` ('' = any location / any activity). */
 export const calendarKey = (location: string, activity: string, month: string) => `${location}|${activity}|${month}`
 
 type MonthEntry =
@@ -34,7 +34,7 @@ export const useAvailabilityStore = create<AvailabilityState>()((set, get) => ({
     set((state) => ({ months: { ...state.months, [key]: { status: 'loading' } } }))
     const to = `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`
     try {
-      const rows = await availabilityService.calendar({ location, activity: activity || undefined, from, to })
+      const rows = await availabilityService.calendar({ location: location || undefined, activity: activity || undefined, from, to })
       const days = Object.fromEntries(rows.map((row) => [row.date, row.state]))
       set((state) => ({ months: { ...state.months, [key]: { status: 'ready', days } } }))
     } catch (error) {
