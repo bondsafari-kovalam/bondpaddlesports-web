@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import { ArrowRight, Briefcase, Compass, MapPin } from 'lucide-react'
 import { CareerInterestForm } from '@/components/academy/academy-forms'
-import { AcademyHero, AcademyShell, CampusCards, PartnerNote, QualificationPathway, SectionHeading, goldButton } from '@/components/academy/academy-sections'
+import { AcademyHero, AcademyShell, CampusCards, GUIDE_PROGRAMME_SLUG, PartnerNote, QualificationPathway, SectionHeading, goldButton } from '@/components/academy/academy-sections'
 import { Pending } from '@/components/locations/primitives'
-import { formatRupees, getCourse } from '@/lib/academy'
+import { CAMPUSES, formatRupees } from '@/lib/academy'
 import { HERO_IMAGES } from '@/lib/hero-images'
+import { getAcademyCourse } from '@/services/academy.service'
 
 const description = 'Careers on the water with Bond Safari Academy: the Bond Paddle Guide Programme, professional paddlesport pathways and planned training campuses in Kerala.'
 
@@ -15,15 +16,18 @@ export const metadata: Metadata = {
   openGraph: { title: 'Careers | Bond Safari Academy', description, url: '/academy/careers', type: 'website' },
 }
 
-export default function CareersPage() {
-  const programme = getCourse('bond-paddle-guide-programme')!
+// The programme's fee and details come from the admin panel (GET /academy/courses/bond-paddle-guide-programme).
+export const revalidate = 60
+
+export default async function CareersPage() {
+  const programme = await getAcademyCourse(GUIDE_PROGRAMME_SLUG)
   const details: [string, string | undefined][] = [
-    ['Who it’s for', programme.description],
-    ['Programme structure', programme.format],
+    ['Who it’s for', programme?.description],
+    ['Programme structure', programme?.format],
     ['Skills & learning outcomes', undefined],
-    ['Training locations', undefined],
-    ['Entry requirements', programme.entryRequirements],
-    ['Schedule', programme.duration],
+    ['Training locations', programme?.campuses?.map((id) => CAMPUSES.find((campus) => campus.id === id)?.name ?? id).join(', ')],
+    ['Entry requirements', programme?.entryRequirements],
+    ['Schedule', programme?.duration],
     ['Placement opportunities', undefined],
   ]
   return (
@@ -50,7 +54,7 @@ export default function CareersPage() {
           <div className="rounded-3xl bg-ink p-7 text-white">
             <Briefcase className="size-8 text-sand" strokeWidth={1.4} aria-hidden />
             <p className="mt-6 text-xs text-white/60">Programme fee (2027 rate)</p>
-            <p className="mt-1 font-display text-4xl font-bold text-sand">{formatRupees(programme.price!)}</p>
+            <p className="mt-1 font-display text-4xl font-bold text-sand">{programme?.price ? formatRupees(programme.price) : 'On enquiry'}</p>
             <p className="mt-2 text-xs text-white/60">Tax inclusion to be confirmed. A deposit option applies to courses over ₹25,000 once the amount is configured.</p>
             <a href="/academy/courses/bond-paddle-guide-programme" className="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-teal-pale">Programme details <ArrowRight className="ml-1 size-4" aria-hidden /></a>
           </div>

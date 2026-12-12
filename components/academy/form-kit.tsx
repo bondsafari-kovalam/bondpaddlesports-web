@@ -56,6 +56,18 @@ export function DemoBanner({ children }: { children: ReactNode }) {
   return <p className="flex gap-2 rounded-xl bg-sand-soft p-3 text-xs leading-5 text-sand-ink" role="note"><Info className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{children}</span></p>
 }
 
+/**
+ * The API's spam trap: a field named `website` people never see or reach by keyboard. Bots that fill every input
+ * fill it too; the API then answers normally but stores nothing.
+ */
+export function SpamTrap() {
+  return (
+    <div aria-hidden className="absolute -left-[9999px] size-px overflow-hidden">
+      <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label>
+    </div>
+  )
+}
+
 export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 export const isPhone = (value: string) => /^\+?[\d\s-]{10,16}$/.test(value)
 
@@ -74,6 +86,7 @@ export function ServiceForm({ validate, submit, children, submitLabel, savedMess
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'saved' | 'not-connected' | 'error'>('idle')
+  const [errorMessage, setErrorMessage] = useState('')
   const [reference, setReference] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
   // Synchronous guard so a fast double-click can't submit twice before the button re-renders disabled.
@@ -97,23 +110,28 @@ export function ServiceForm({ validate, submit, children, submitLabel, savedMess
     }
     setState('sending')
     inFlight.current = true
-    const result = await submit(data).finally(() => { inFlight.current = false })
+    const result = await submit(data)
+      .catch((): ServiceResult<{ reference: string }> => ({ ok: false, reason: 'error', message: '' }))
+      .finally(() => { inFlight.current = false })
     if (result.ok) {
       setReference(result.data.reference)
       setState('saved')
-    } else setState(result.reason === 'not-connected' ? 'not-connected' : 'error')
+    } else {
+      setErrorMessage(result.message)
+      setState(result.reason === 'not-connected' ? 'not-connected' : 'error')
+    }
   }
 
   if (state === 'saved') return <p role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success"><CheckCircle2 className="size-5 shrink-0" aria-hidden />{savedMessage} Reference: {reference}</p>
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate aria-busy={state === 'sending'} className="space-y-4">
       {children(errors)}
       <button type="submit" disabled={state === 'sending'} className={`${primaryButton} w-full sm:w-auto`}>
         {state === 'sending' && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />}{submitLabel}
       </button>
       {state === 'not-connected' && <DemoBanner><strong>Demo preview:</strong> your details look good, but this form isn’t connected yet, so nothing was sent or saved.</DemoBanner>}
-      {state === 'error' && <p role="alert" className="text-sm font-semibold text-danger">Something went wrong. Please try again.</p>}
+      {state === 'error' && <p role="alert" className="text-sm font-semibold text-danger">{errorMessage || 'Something went wrong. Please try again.'}</p>}
     </form>
   )
 }

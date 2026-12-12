@@ -2,9 +2,10 @@ import type { Metadata } from 'next'
 import { ArrowRight, ChevronDown, Waves } from 'lucide-react'
 import { AcademyFinalCTA, AcademyHero, AcademyShell, PartnerNote, QualificationPathway, SectionHeading, goldButton } from '@/components/academy/academy-sections'
 import { Pending, focusRing } from '@/components/locations/primitives'
-import { QUALIFICATION_LEVELS, WATER_ENVIRONMENTS, courseHref, courses, type QualificationLevelInfo } from '@/lib/academy'
+import { QUALIFICATION_LEVELS, WATER_ENVIRONMENTS, courseHref, type Course, type QualificationLevelInfo } from '@/lib/academy'
 import { RevealGroup } from '@/components/motion/reveal'
 import { HERO_IMAGES } from '@/lib/hero-images'
+import { getAcademyCatalogue } from '@/services/academy.service'
 
 const description = 'The Bond Safari Academy qualification pathway: Try, Learn, Qualify, Lead, Coach, Tutor. Personal Awards, Instructor, Leader, Coach and Tutor levels explained.'
 
@@ -17,7 +18,8 @@ export const metadata: Metadata = {
 
 const pending = <Pending>From the Paddle UK Qualification Pathway, pending.</Pending>
 
-function QualificationStageCard({ info }: { info: QualificationLevelInfo }) {
+/** `courses`: the published catalogue; a level lists every course at that level, whatever its category. */
+function QualificationStageCard({ info, courses }: { info: QualificationLevelInfo; courses: Course[] }) {
   const related = info.level ? courses.filter((course) => course.level === info.level) : []
   const rows: [string, string | undefined][] = [
     ['Intended learner', info.intendedLearner],
@@ -50,7 +52,11 @@ function QualificationStageCard({ info }: { info: QualificationLevelInfo }) {
   )
 }
 
-export default function PathwayPage() {
+// The courses listed under each level come from the admin panel.
+export const revalidate = 60
+
+export default async function PathwayPage() {
+  const { courses } = await getAcademyCatalogue()
   return (
     <AcademyShell>
       <AcademyHero
@@ -70,7 +76,7 @@ export default function PathwayPage() {
       <section className="bg-white/60 px-5 py-20 lg:px-8 lg:py-24" aria-labelledby="levels">
         <div className="mx-auto max-w-5xl">
           <SectionHeading id="levels" eyebrow="Qualification levels" title="What each level means." />
-          <div className="mt-10 space-y-4">{QUALIFICATION_LEVELS.map((info) => <QualificationStageCard key={info.id} info={info} />)}</div>
+          <div className="mt-10 space-y-4">{QUALIFICATION_LEVELS.map((info) => <QualificationStageCard key={info.id} info={info} courses={courses} />)}</div>
         </div>
       </section>
 

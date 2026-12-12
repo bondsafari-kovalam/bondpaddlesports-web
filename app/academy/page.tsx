@@ -9,20 +9,22 @@ import {
   CampusCards,
   CourseCategoryCard,
   FeaturedCourses,
+  GUIDE_PROGRAMME_SLUG,
   GuideProgrammeFeature,
   LearningStories,
   NoDatesState,
   PartnerNote,
   QualificationPathway,
   SectionHeading,
+  SessionList,
   ghostButton,
   goldButton,
   linkArrow,
 } from '@/components/academy/academy-sections'
-import { COURSE_CATEGORIES, courseSessions } from '@/lib/academy'
 import { RevealGroup } from '@/components/motion/reveal'
 import { ScrollRevealText } from '@/components/motion/scroll-story'
 import { FILMS } from '@/lib/media'
+import { getAcademyCatalogue, getCourseSessions, getFeaturedCourses } from '@/services/academy.service'
 
 const description = 'Bond Safari Academy: paddlesport courses in Kerala from first paddle to instructor, leader and coach pathways, the Bond Paddle Guide Programme and school programmes.'
 
@@ -33,7 +35,18 @@ export const metadata: Metadata = {
   openGraph: { title: 'Bond Safari Academy', description, url: '/academy', type: 'website' },
 }
 
-export default function AcademyPage() {
+// Courses, categories and dates come from the admin panel.
+export const revalidate = 60
+
+/** How many upcoming dates the overview lists before pointing to the calendar. */
+const UPCOMING_LIMIT = 6
+
+export default async function AcademyPage() {
+  const [{ categories, courses }, featured, sessions] = await Promise.all([getAcademyCatalogue(), getFeaturedCourses(), getCourseSessions()])
+  const bySlug = new Map(courses.map((course) => [course.slug, course]))
+  const categoryCards = categories.map((category) => ({ category, courses: courses.filter((course) => course.category === category.id) })).filter((card) => card.courses.length > 0)
+  const upcoming = sessions.slice(0, UPCOMING_LIMIT).map((session) => ({ session, course: bySlug.get(session.courseSlug) }))
+
   return (
     <AcademyShell>
       <AcademyHero
@@ -53,7 +66,7 @@ export default function AcademyPage() {
       <section className="border-t border-line px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="categories">
         <div className="mx-auto max-w-7xl">
           <SectionHeading id="categories" eyebrow="Course categories" title="Four ways to learn." intro="Prices are the supplied 2027 rates; final payable amounts, including tax, are confirmed at enrolment." action={<a href="/academy/courses" className={linkArrow}>All courses <ArrowRight className="ml-1 size-4" aria-hidden /></a>} />
-          <RevealGroup className="mt-14 grid gap-x-10 gap-y-16 md:grid-cols-2">{COURSE_CATEGORIES.map((category) => <CourseCategoryCard key={category.id} id={category.id} />)}</RevealGroup>
+          <RevealGroup className="mt-14 grid gap-x-10 gap-y-16 md:grid-cols-2">{categoryCards.map((card) => <CourseCategoryCard key={card.category.id} category={card.category} courses={card.courses} />)}</RevealGroup>
         </div>
       </section>
 
@@ -67,12 +80,12 @@ export default function AcademyPage() {
 
       <section className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="featured">
         <SectionHeading id="featured" eyebrow="Featured courses" title="Start where you are." action={<a href="/academy/courses" className={linkArrow}>Browse the catalogue <ArrowRight className="ml-1 size-4" aria-hidden /></a>} />
-        <div className="mt-12"><FeaturedCourses /></div>
+        <div className="mt-12"><FeaturedCourses courses={featured} /></div>
       </section>
 
       <section className="mx-auto max-w-7xl px-5 pb-20 lg:px-8 lg:pb-28" aria-labelledby="upcoming">
         <SectionHeading id="upcoming" eyebrow="Course calendar" title="Upcoming courses" action={<a href="/academy/calendar" className={linkArrow}>View course calendar <ArrowRight className="ml-1 size-4" aria-hidden /></a>} />
-        <div className="mt-10">{courseSessions.length === 0 && <NoDatesState />}</div>
+        <div className="mt-10">{upcoming.length === 0 ? <NoDatesState /> : <SessionList items={upcoming} withYear />}</div>
       </section>
 
       <section className="px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="campuses">
@@ -83,7 +96,7 @@ export default function AcademyPage() {
       </section>
 
       <section className="mx-auto max-w-7xl space-y-6 px-5 py-20 lg:px-8 lg:py-28">
-        <GuideProgrammeFeature />
+        <GuideProgrammeFeature programme={bySlug.get(GUIDE_PROGRAMME_SLUG)} nextSession={sessions.find((session) => session.courseSlug === GUIDE_PROGRAMME_SLUG)} />
         <PartnerNote />
       </section>
 
@@ -92,7 +105,7 @@ export default function AcademyPage() {
       <section id="contact" className="scroll-mt-20 border-t border-line bg-paper-bright px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="contact-title">
         <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1fr_1.4fr]">
           <SectionHeading id="contact-title" eyebrow="Contact the Academy" title="Ask us anything." intro="Questions about a course, the pathway or which level is right for you? Send us a message." />
-          <AcademyContactForm />
+          <AcademyContactForm courses={courses.map((course) => course.name)} />
         </div>
       </section>
 

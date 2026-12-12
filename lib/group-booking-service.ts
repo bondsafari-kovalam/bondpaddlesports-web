@@ -1,45 +1,65 @@
 /**
- * Booking submission boundary.
+ * Booking submission boundary: the booking flow's draft → POST /bookings (one activity) or POST /bookings/group
+ * (several, all or nothing, one payment).
  *
- * Integration still required (not connected):
- * 1. A server route (e.g. app/api/bookings/route.ts) that re-runs `validateStep('details', …)` and
- *    `quoteBooking` from lib/group-booking.ts, so prices and rules never come from the browser.
- * 2. Forwarding to the shared Bond booking engine, e.g. `POST /bookings/groups`, which must:
- *    - create ONE parent booking and return its `groupBookingId`;
- *    - create one line per activity, linked to that parent ID, with its headcount, preferred
- *      session and priced amount;
- *    - hold seats atomically for every line, and check capacity per activity (craft count,
- *      guide ratios), not just per session; the adapter only exposes session seats today;
- *    - apply age rules per activity (minimum ages are not configured in the catalogue yet);
- *    - take a single payment from the lead booker and issue one GST invoice for the booking.
- * 3. A WhatsApp confirmation to the lead booker with the confirmed slots, and per-person names and
- *    waivers collected before the session (the flow only asks for headcounts).
+ * The body names only sessions, party sizes and the lead booker: the API prices everything itself, locks each
+ * session and rechecks capacity, then holds the seats for `holdMinutes` while the guest pays. Its access token is
+ * returned once and saved in this browser (lib/booking-token.ts) so the booking page can pay or cancel.
+ *
+ * Still not covered by the API (kept from the original integration notes):
+ * - Attribution (utm / partner code): the booking endpoints have no field for it yet, so it isn't sent. It must be
+ *   stored on the booking when it is created, before the payment redirect, once the API accepts it.
+ * - Per-person names, ages and waivers: the flow only asks for headcounts; the Bond team collects the rest.
  */
 
 import type { ServiceResult } from '@/lib/academy-service'
-import type { BookingDraft, BookingQuote } from '@/lib/group-booking'
+import { BOOKING_ENGINE_CONNECTED } from '@/lib/booking-config'
+import { saveBookingAccess } from '@/lib/booking-token'
+import type { BookingDraft } from '@/lib/group-booking'
+import { toE164 } from '@/lib/phone'
+import { bookingErrorMessage, bookingService } from '@/services/booking.service'
+import type { BookingContact } from '@/types/booking'
 
-export type GroupBookingPayload = {
-  locationSlug: string
-  date: string
-  people: number
-  lead: BookingDraft['lead']
-  activities: { slug: string; people: number; sessionId?: string }[]
-  /** Shown to the guest; the engine recalculates and is the source of truth. */
-  quotedTotal: number
+export type LiveBookingBody =
+  | { kind: 'single'; sessionId: string; seats: number; contact: BookingContact }
+  | { kind: 'group'; items: { sessionId: string; seats: number }[]; contact: BookingContact }
+
+/** The request body for a validated draft. Throws if a pick has no session or the phone can't be read. */
+export function toLiveBookingBody(draft: BookingDraft): LiveBookingBody {
+  const phone = toE164(draft.lead.phone)
+  if (!phone) throw new Error('Invalid phone number')
+  const contact = { name: draft.lead.name.trim(), email: draft.lead.email.trim(), phone }
+  const items = draft.picks.map((pick) => {
+    if (!pick.sessionId) throw new Error(`No session chosen for ${pick.slug}`)
+    return { sessionId: pick.sessionId, seats: pick.people }
+  })
+  return items.length === 1 ? { kind: 'single', ...items[0], contact } : { kind: 'group', items, contact }
 }
 
-export function toGroupBookingPayload(draft: BookingDraft, quote: BookingQuote): GroupBookingPayload {
-  return {
-    locationSlug: draft.locationSlug,
-    date: draft.date,
-    people: draft.people,
-    lead: { name: draft.lead.name.trim(), phone: draft.lead.phone.trim(), email: draft.lead.email.trim() },
-    activities: quote.lines.map(({ pick }) => ({ slug: pick.slug, people: pick.people, sessionId: pick.sessionId || undefined })),
-    quotedTotal: quote.total,
+/** What the booking page needs next: the reference to open (BPS-… or BPG-…) and how many bookings it holds. */
+export type SubmittedBooking = { reference: string; bookings: number }
+
+/**
+ * Creates the booking and saves its access token. `idempotencyKey` must stay the same when the same body is sent
+ * again (a retry after a timeout), so the API returns the first booking instead of holding seats twice.
+ */
+export async function submitGroupBooking(body: LiveBookingBody, idempotencyKey: string): Promise<ServiceResult<SubmittedBooking>> {
+  if (!BOOKING_ENGINE_CONNECTED) return { ok: false, reason: 'not-connected', message: 'Bookings are not connected to the booking engine yet.' }
+  try {
+    if (body.kind === 'single') {
+      const booking = await bookingService.create({ sessionId: body.sessionId, seats: body.seats, contact: body.contact, termsAccepted: true }, idempotencyKey)
+      saveBookingAccess(booking.reference, booking.accessToken)
+      return { ok: true, data: { reference: booking.reference, bookings: 1 } }
+    }
+    const group = await bookingService.createGroup({ items: body.items, contact: body.contact, termsAccepted: true }, idempotencyKey)
+    saveBookingAccess(
+      group.groupReference,
+      group.accessToken,
+      group.bookings.map((booking) => booking.reference),
+    )
+    return { ok: true, data: { reference: group.groupReference, bookings: group.bookings.length } }
+  } catch (error) {
+    console.error('[bookings] creating the booking failed:', error)
+    return { ok: false, reason: 'error', message: bookingErrorMessage(error, body.kind === 'single' ? body.seats : undefined) }
   }
-}
-
-export async function submitGroupBooking(_payload: GroupBookingPayload): Promise<ServiceResult<{ groupBookingId: string }>> {
-  return { ok: false, reason: 'not-connected', message: 'Bookings are not connected to the booking engine yet.' }
 }

@@ -1,14 +1,19 @@
 /**
  * Bond Safari Academy catalogue: courses, categories, pathway, water environments, campuses.
  *
- * Source: the client brief (course names, 2027 source prices, campus plan, partner wording, deposit
- * rule). The Paddle UK Qualification Pathway document has not been supplied yet, so qualification
+ * Categories, courses and course dates come from the admin panel (GET /academy/*, see services/academy.service.ts).
+ * The built-in `COURSE_CATEGORIES` and `courses` below are the fallback the pages show when the API is unreachable,
+ * and the source of extras the API doesn't have yet (the photo map in course-card.tsx keys off the same slugs).
+ *
+ * Source of the built-in data: the client brief (course names, 2027 source prices, campus plan, partner wording,
+ * deposit rule). The Paddle UK Qualification Pathway document has not been supplied yet, so qualification
  * scope, entry requirements, prerequisites and water-environment definitions are left undefined;
  * the UI shows them as "pending confirmation" rather than inventing them.
  */
 
-export type CourseCategoryId = 'start-paddling' | 'become-an-instructor' | 'lead-and-coach' | 'programmes'
-export type CourseStatus = 'enrolment-open' | 'dates-coming-soon' | 'launching-2027' | 'fully-booked' | 'enquiry'
+/** The four launch categories, plus any category added later in the admin panel. */
+export type CourseCategoryId = 'start-paddling' | 'become-an-instructor' | 'lead-and-coach' | 'programmes' | (string & {})
+export type CourseStatus = 'enrolment-open' | 'dates-coming-soon' | 'launching-soon' | 'fully-booked' | 'enquiry'
 export type QualificationLevel = 'Personal award' | 'Safety' | 'Preparation' | 'Instructor' | 'Leader' | 'Coach' | 'Programme'
 export type Discipline = 'SUP' | 'Canoe' | 'Sea kayak' | 'White water' | 'Multi-discipline'
 export type WaterEnvironmentId = 'very-sheltered' | 'sheltered' | 'moderate' | 'advanced'
@@ -18,9 +23,17 @@ export type Faq = { question: string; answer?: string }
 export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   'enrolment-open': 'Enrolment open',
   'dates-coming-soon': 'Dates coming soon',
-  'launching-2027': 'Launching 2027',
+  'launching-soon': 'Launching soon',
   'fully-booked': 'Fully booked',
   enquiry: 'Enquiry required',
+}
+
+/**
+ * The badge text for a course. A launching course shows the admin panel's availability note (e.g. "Launching 2027")
+ * so the year is never hardcoded here; any other status shows its standard label.
+ */
+export function courseStatusLabel(course: Pick<Course, 'status' | 'availabilityNote'>) {
+  return course.status === 'launching-soon' && course.availabilityNote ? course.availabilityNote : COURSE_STATUS_LABELS[course.status]
 }
 
 export type CourseCategory = { id: CourseCategoryId; name: string; summary: string }
@@ -36,6 +49,8 @@ export type Course = {
   slug: string
   name: string
   category: CourseCategoryId
+  /** Category display name as the API sends it; `categoryName()` covers the built-in catalogue. */
+  categoryLabel?: string
   level: QualificationLevel
   discipline?: Discipline
   summary: string
@@ -43,6 +58,8 @@ export type Course = {
   /** 2027 source price in rupees from the client brief; tax inclusion still to be confirmed. */
   price?: number
   status: CourseStatus
+  /** Short display note from the admin panel, e.g. "Launching 2027". */
+  availabilityNote?: string
   professional: boolean
   featured?: boolean
   /** Where this course's page should send people instead of the generic enrolment flow. */
@@ -68,6 +85,8 @@ export type Course = {
   depositAmount?: number
   groupEnrolment?: boolean
   faqs: Faq[]
+  metaTitle?: string
+  metaDescription?: string
 }
 
 export const DEPOSIT_THRESHOLD = 25000
@@ -82,7 +101,9 @@ const courseFaqs: Faq[] = [
 type Seed = Pick<Course, 'slug' | 'name' | 'level' | 'summary' | 'price'> & Partial<Course>
 
 function seed(category: CourseCategoryId, status: CourseStatus, professional: boolean, items: Seed[]): Course[] {
-  return items.map((item) => ({ category, status, professional, faqs: courseFaqs, ...item }))
+  // Mirrors the admin panel's note for launching courses, so the offline fallback reads the same.
+  const availabilityNote = status === 'launching-soon' ? 'Launching 2027' : undefined
+  return items.map((item) => ({ category, status, availabilityNote, professional, faqs: courseFaqs, ...item }))
 }
 
 export const courses: Course[] = [
@@ -94,12 +115,12 @@ export const courses: Course[] = [
     { slug: 'paddle-explore', name: 'Paddle Explore', level: 'Personal award', summary: 'Develop your personal paddling further.', price: 11000 },
     { slug: 'safety-and-rescue', name: 'Safety and Rescue', level: 'Safety', summary: 'Safety and rescue skills on the water.', price: 7500 },
   ]),
-  ...seed('become-an-instructor', 'launching-2027', true, [
+  ...seed('become-an-instructor', 'launching-soon', true, [
     { slug: 'sup-instructor', name: 'SUP Instructor', level: 'Instructor', discipline: 'SUP', summary: 'Instructor training for stand-up paddleboarding.', price: 42500, featured: true },
     { slug: 'paddlesport-instructor', name: 'Paddlesport Instructor', level: 'Instructor', discipline: 'Multi-discipline', summary: 'Instructor training for paddlesport.', price: 42500 },
     { slug: 'preparation-day', name: 'Preparation Day', level: 'Preparation', summary: 'A day of preparation before instructor training.', price: 6500 },
   ]),
-  ...seed('lead-and-coach', 'launching-2027', true, [
+  ...seed('lead-and-coach', 'launching-soon', true, [
     { slug: 'paddlesport-leader', name: 'Paddlesport Leader', level: 'Leader', discipline: 'Multi-discipline', summary: 'Leader training for paddlesport.', price: 49000, featured: true },
     { slug: 'open-water-canoe-leader', name: 'Open Water Canoe Leader', level: 'Leader', discipline: 'Canoe', summary: 'Leader training for open-water canoeing.', price: 54500 },
     { slug: 'sea-kayak-leader', name: 'Sea Kayak Leader', level: 'Leader', discipline: 'Sea kayak', summary: 'Leader training for sea kayaking.', price: 64500 },
@@ -195,6 +216,23 @@ export const tutors: Tutor[] = []
 export type Testimonial = { name: string; course: string; quote: string; consentRecorded: true }
 export const testimonials: Testimonial[] = []
 
-export type CourseSession = { id: string; courseSlug: string; startDate: string; endDate?: string; campus: CampusId; capacity?: number; remaining?: number }
-/** Real, confirmed course dates only. Empty until the Academy publishes its schedule. */
+export type CourseSessionStatus = 'scheduled' | 'open' | 'full'
+
+export type CourseSession = {
+  id: string
+  courseSlug: string
+  /** Course name as the batch API sends it, for dates whose course isn't in the loaded catalogue. */
+  courseName?: string
+  startDate: string
+  endDate?: string
+  campus: CampusId
+  capacity?: number
+  /** Undefined when no capacity is set; 0 when full. */
+  remaining?: number
+  status?: CourseSessionStatus
+}
+/**
+ * Built-in course dates: real, confirmed dates only, used when the API is unreachable. Empty, because live dates
+ * come from GET /academy/batches.
+ */
 export const courseSessions: CourseSession[] = []

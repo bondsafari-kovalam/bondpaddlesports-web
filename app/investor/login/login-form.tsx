@@ -29,6 +29,15 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
         )}
       </Field>
 
+      {/* UI only: the sign-in action ignores "remember"; session length is unchanged until the auth API supports it. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-semibold text-slate-strong">
+          <input type="checkbox" name="remember" disabled={disabled} className="size-4 rounded accent-[var(--color-teal)]" />
+          Remember me
+        </label>
+        <a href="/investor/forgot-password" className={`rounded text-sm font-semibold text-teal underline-offset-4 hover:underline ${focusRing}`}>Forgot password?</a>
+      </div>
+
       <button type="submit" disabled={disabled || pending} className={`${primaryButton} w-full`}>
         {pending ? <><Loader2 className="mr-2 size-4 animate-spin" aria-hidden />Signing in…</> : <>Sign in<ArrowRight className="ml-2 size-4" aria-hidden /></>}
       </button>

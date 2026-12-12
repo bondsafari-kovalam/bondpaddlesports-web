@@ -11,13 +11,16 @@ import { BOOKING_ENGINE_CONNECTED } from '@/lib/booking-config'
 import { FILMS, type Film } from '@/lib/media'
 
 export type ActivityCategory = 'Paddling' | 'Guided experience' | 'Private session' | 'White-water'
-export type ActivityStatus = 'available' | 'opening-soon' | 'coming-soon' | 'no-sessions'
+export type ActivityStatus = 'available' | 'opening-soon' | 'coming-soon' | 'temporarily-unavailable' | 'no-sessions'
+/** An admin-panel offering's status at one location (GET /activities/{slug}/locations `availabilityStatus`). */
+export type OfferingAvailability = 'available' | 'coming_soon' | 'temporarily_unavailable'
 export type NextStep = 'academy' | 'membership' | 'season-pass' | 'longer-experience'
 
 export const ACTIVITY_STATUS_LABELS: Record<ActivityStatus, string> = {
   available: 'Available to book',
   'opening-soon': 'Opening soon',
   'coming-soon': 'Coming soon',
+  'temporarily-unavailable': 'Temporarily unavailable',
   'no-sessions': 'No sessions currently listed',
 }
 
@@ -31,6 +34,10 @@ export type Offering = {
   pricePerParticipant?: number
   duration?: string
   meetingPoint?: string
+  /** Set for offerings that come from the API, whose location may not be in the built-in list. */
+  location?: Location
+  /** The admin panel's status for this activity at this location; built-in pairings have none. */
+  availability?: OfferingAvailability
 }
 
 export type Faq = { question: string; answer?: string }
@@ -44,11 +51,15 @@ export type Activity = {
   summary: string
   description?: string
   image?: LocationImage
+  /** Further photos uploaded in the admin panel. */
+  gallery?: LocationImage[]
   video?: { src: string; captions: string }
   /** Muted, decorative loop shown in place of the image where motion adds atmosphere. */
   /** `focus` is the CSS object-position that keeps the subject in frame when the loop is cropped tall. */
   ambientVideo?: Film
   offerings: Offering[]
+  /** The activity's own water types from the admin panel; otherwise derived from its locations. */
+  waterTypes?: WaterType[]
   durationMinutes?: number
   skillLevel?: 'Beginner' | 'Intermediate' | 'Advanced' | 'All levels'
   minimumAge?: string
@@ -59,8 +70,17 @@ export type Activity = {
   experienceHighlights?: string[]
   learningOutcomes?: string[]
   inclusions?: string[]
+  exclusions?: string[]
+  /** Participant requirements entered in the admin panel. */
+  requirements?: string[]
   whatToBring?: string[]
   safety?: { equipment?: string; supervision?: string; weather?: string }
+  /** Free-text safety notes and cancellation policy from the admin panel. */
+  safetyInformation?: string
+  cancellationPolicy?: string
+  /** Base price per person from the admin panel, used when no location price is set. */
+  basePrice?: number
+  priceLabel?: string
   related: string[]
   nextSteps: NextStep[]
   faqs: Faq[]
@@ -83,8 +103,8 @@ const muzirisDemo: Offering[] = [
   { locationSlug: 'muziris-north-paravur', source: 'demo', meetingPoint: 'Thattukadavu Jetty' },
 ]
 
-// Confirmed by Bond: kayaking and canoeing are running at Kovalam. Price and duration still to be supplied.
-const kovalamConfirmed: Offering = { locationSlug: 'kovalam', source: 'confirmed' }
+// Preview until Bond confirms Kovalam's activities and prices before launch. Then set source: 'confirmed' and add them.
+const kovalamDemo: Offering = { locationSlug: 'kovalam', source: 'demo' }
 
 export const activities: Activity[] = [
   {
@@ -98,7 +118,7 @@ export const activities: Activity[] = [
       alt: 'A paddler in a sun hat resting in an orange kayak beside the reeds in afternoon light',
     },
     ambientVideo: FILMS.kayaking,
-    offerings: [...muzirisDemo, kovalamConfirmed],
+    offerings: [...muzirisDemo, kovalamDemo],
     related: ['canoeing', 'guided-trails'],
     nextSteps: ['academy', 'longer-experience', 'membership'],
     faqs: defaultFaqs('Kayaking'),
@@ -116,7 +136,7 @@ export const activities: Activity[] = [
       illustrative: true,
     },
     ambientVideo: FILMS.canoeing,
-    offerings: [...muzirisDemo, kovalamConfirmed],
+    offerings: [...muzirisDemo, kovalamDemo],
     related: ['kayaking', 'private-sessions'],
     nextSteps: ['academy', 'membership'],
     faqs: defaultFaqs('Canoeing'),
@@ -221,7 +241,16 @@ export const activities: Activity[] = [
 ]
 
 export const ACTIVITY_CATEGORIES: ActivityCategory[] = ['Paddling', 'Guided experience', 'Private session', 'White-water']
-export const ACTIVITY_STATUSES: ActivityStatus[] = ['available', 'opening-soon', 'coming-soon', 'no-sessions']
+export const ACTIVITY_STATUSES: ActivityStatus[] = ['available', 'opening-soon', 'coming-soon', 'temporarily-unavailable', 'no-sessions']
+
+/** Cover images set in the admin panel, keyed by activity slug (see services/activity.service.ts). */
+export type ActivityCovers = Record<string, LocationImage>
+
+/** The activity with its admin cover image, which replaces the built-in image and ambient video. */
+export function withCover(activity: Activity, covers: ActivityCovers): Activity {
+  const cover = covers[activity.slug]
+  return cover ? { ...activity, image: cover, ambientVideo: undefined } : activity
+}
 
 export function getActivity(slug: string) {
   return activities.find((activity) => activity.slug === slug)
@@ -235,7 +264,7 @@ export type ResolvedOffering = Offering & { location: Location }
 
 export function offeringsFor(activity: Activity): ResolvedOffering[] {
   return activity.offerings.flatMap((offering) => {
-    const location = locations.find((item) => item.slug === offering.locationSlug)
+    const location = offering.location ?? locations.find((item) => item.slug === offering.locationSlug)
     return location ? [{ ...offering, location }] : []
   })
 }
@@ -246,25 +275,44 @@ export function offeringPrice(offering: Offering) {
   return offering.source === 'demo' ? locations.find((item) => item.slug === offering.locationSlug)?.startingPrice : undefined
 }
 
-/** Names of activities a location offers (confirmed or demo), used by the booking adapter. */
+export type LocationOffer = { activity: Activity; offering: Offering; price?: number; duration?: string; groupSize?: string }
+
+/** What a location offers (confirmed or demo). Location pages and the booking flow both read this, so they can't disagree. */
+export function offersAt(locationSlug: string): LocationOffer[] {
+  return activities.flatMap((activity) => {
+    const offering = activity.offerings.find((item) => item.locationSlug === locationSlug && item.source !== 'planned')
+    if (!offering) return []
+    const duration = offering.duration ?? (activity.durationMinutes ? `${activity.durationMinutes} min` : undefined)
+    return [{ activity, offering, price: offeringPrice(offering), duration }]
+  })
+}
+
+/** Activities a location offers, used by the booking adapter. */
 export function activitiesAt(locationSlug: string) {
-  return activities.filter((activity) => activity.offerings.some((offering) => offering.locationSlug === locationSlug && offering.source !== 'planned'))
+  return offersAt(locationSlug).map((offer) => offer.activity)
 }
 
 /**
  * "Available to book" requires a confirmed offering at an operating location AND a connected
  * booking engine. Demo pairings never make an activity bookable.
+ *
+ * Admin-panel offerings carry their own status per location (`availability`): only `available` ones count as
+ * running; `temporarily_unavailable` and `coming_soon` ones show as such when nothing else is running.
  */
 export function activityStatus(activity: Activity): ActivityStatus {
   const resolved = offeringsFor(activity)
-  if (BOOKING_ENGINE_CONNECTED && resolved.some((o) => o.source === 'confirmed' && o.location.status === 'operating')) return 'available'
-  if (resolved.some((o) => o.location.status === 'operating')) return 'no-sessions'
-  if (resolved.some((o) => o.location.status === 'opening-soon')) return 'opening-soon'
-  if (resolved.some((o) => o.location.status === 'coming-soon')) return 'coming-soon'
+  const running = resolved.filter((o) => (o.availability ?? 'available') === 'available')
+  if (BOOKING_ENGINE_CONNECTED && running.some((o) => o.source === 'confirmed' && o.location.status === 'operating')) return 'available'
+  if (running.some((o) => o.location.status === 'operating')) return 'no-sessions'
+  if (resolved.some((o) => o.availability === 'temporarily_unavailable' && o.location.status === 'operating')) return 'temporarily-unavailable'
+  if (running.some((o) => o.location.status === 'opening-soon')) return 'opening-soon'
+  if (resolved.some((o) => o.availability === 'coming_soon' || o.location.status === 'coming-soon')) return 'coming-soon'
   return 'no-sessions'
 }
 
+/** The activity's own water types from the admin panel; built-in activities fall back to their locations' water. */
 export function waterTypesFor(activity: Activity): WaterType[] {
+  if (activity.waterTypes?.length) return activity.waterTypes
   return [...new Set(offeringsFor(activity).flatMap((offering) => offering.location.waterTypes))]
 }
 

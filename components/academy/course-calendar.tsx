@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react'
-import { CourseStatusBadge } from '@/components/academy/course-card'
-import { NoDatesState } from '@/components/academy/academy-sections'
+import { NoDatesState, SessionList } from '@/components/academy/academy-sections'
 import { focusRing } from '@/components/locations/primitives'
-import { CAMPUSES, COURSE_CATEGORIES, courseHref, courseSessions, formatRupees, getCourse } from '@/lib/academy'
+import { CAMPUSES, courseHref, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const selectClass = `min-h-11 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink ${focusRing}`
@@ -19,8 +18,11 @@ function monthDays(year: number, month: number) {
 
 const iso = (year: number, month: number, day: number) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
-/** Shows only real, configured course sessions; never generates dates. */
-export function CourseCalendar() {
+/**
+ * Shows only real, configured course dates (GET /academy/batches); never generates dates. Each date is matched to
+ * its course by slug for the course's category, price and status.
+ */
+export function CourseCalendar({ sessions: allSessions, courses, categories }: { sessions: CourseSession[]; courses: Course[]; categories: CourseCategory[] }) {
   const [cursor, setCursor] = useState<{ year: number; month: number } | null>(null)
   const [view, setView] = useState<'calendar' | 'list'>('calendar')
   const [category, setCategory] = useState('')
@@ -32,10 +34,13 @@ export function CourseCalendar() {
     setCursor({ year: now.getFullYear(), month: now.getMonth() })
   }, [])
 
-  const sessions = useMemo(() => courseSessions
-    .map((session) => ({ session, course: getCourse(session.courseSlug)! }))
-    .filter(({ session, course }) => (!category || course.category === category) && (!campus || session.campus === campus))
-    .sort((a, b) => a.session.startDate.localeCompare(b.session.startDate)), [category, campus])
+  const sessions = useMemo(() => {
+    const bySlug = new Map(courses.map((course) => [course.slug, course]))
+    return allSessions
+      .map((session) => ({ session, course: bySlug.get(session.courseSlug) }))
+      .filter(({ session, course }) => (!category || course?.category === category) && (!campus || session.campus === campus))
+      .sort((a, b) => a.session.startDate.localeCompare(b.session.startDate))
+  }, [allSessions, courses, category, campus])
 
   if (!cursor) return <div className="h-96 animate-pulse rounded-3xl bg-white" aria-busy="true" />
 
@@ -57,7 +62,7 @@ export function CourseCalendar() {
         </div>
         <div className="flex flex-wrap gap-2">
           <label className="sr-only" htmlFor="cal-category">Course category</label>
-          <select id="cal-category" value={category} onChange={(e) => setCategory(e.target.value)} className={selectClass}><option value="">All categories</option>{COURSE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          <select id="cal-category" value={category} onChange={(e) => setCategory(e.target.value)} className={selectClass}><option value="">All categories</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <label className="sr-only" htmlFor="cal-campus">Location</label>
           <select id="cal-campus" value={campus} onChange={(e) => setCampus(e.target.value)} className={selectClass}><option value="">All locations</option>{CAMPUSES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <div className="inline-flex rounded-full bg-white p-1 ring-1 ring-line" role="group" aria-label="View">
@@ -77,24 +82,14 @@ export function CourseCalendar() {
               return (
                 <div key={index} className="min-h-16 border-b border-r border-mist p-1.5 text-xs sm:min-h-24 sm:p-2">
                   {day && <span className="font-semibold text-slate">{day}</span>}
-                  {daySessions.map(({ session, course }) => <a key={session.id} href={courseHref(course)} className="mt-1 block truncate rounded bg-ink px-1.5 py-1 text-[10px] font-bold text-white">{course.name}</a>)}
+                  {daySessions.map(({ session, course }) => <a key={session.id} href={course ? courseHref(course) : `/academy/courses/${session.courseSlug}`} className="mt-1 block truncate rounded bg-ink px-1.5 py-1 text-[10px] font-bold text-white">{course?.name ?? session.courseName ?? session.courseSlug}</a>)}
                 </div>
               )
             })}
           </div>
         </div>
       ) : (
-        <ul className="space-y-3">
-          {inMonth.map(({ session, course }) => (
-            <li key={session.id} className="flex flex-col gap-3 rounded-2xl bg-white p-5 ring-1 ring-ink/5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-bold text-teal">{new Date(session.startDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · {CAMPUSES.find((c) => c.id === session.campus)?.name}</p>
-                <p className="mt-1 font-display text-lg font-bold">{course.name}</p>
-              </div>
-              <div className="flex items-center gap-3">{course.price && <span className="font-bold text-teal-strong">{formatRupees(course.price)}</span>}<CourseStatusBadge status={course.status} /><a href={courseHref(course)} className="text-sm font-bold text-teal">View details</a></div>
-            </li>
-          ))}
-        </ul>
+        <SessionList items={inMonth} />
       )}
 
       {inMonth.length === 0 && (

@@ -1,19 +1,18 @@
 import type { ReactNode } from 'react'
 import { ArrowRight, Backpack, CalendarDays, ChevronDown, ClipboardCheck, Clock, FileText, GraduationCap, Info, MapPin, ShieldCheck, ShoppingBag, UserRound, Users, Waves, type LucideIcon } from 'lucide-react'
-import { CourseAction, CoursePrice, CourseStatusBadge, CourseVisual } from '@/components/academy/course-card'
+import { CourseAction, CoursePrice, CourseStatusBadge, CourseVisual, courseCategoryName } from '@/components/academy/course-card'
 import { DevNote, Eyebrow, Pending, focusRing } from '@/components/locations/primitives'
 import {
   BALANCE_DUE_DAYS_BEFORE,
   CAMPUSES,
   WATER_ENVIRONMENTS,
-  categoryName,
   depositEligible,
   formatRupees,
   tutors,
   type Course,
+  type CourseSession,
   type Faq,
 } from '@/lib/academy'
-import { getCourseSessions } from '@/lib/academy-service'
 import { IS_DEV } from '@/lib/site'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
 
@@ -33,8 +32,8 @@ export function CourseDetailHero({ course }: { course: Course }) {
             </ol>
           </nav>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-teal-pale">{categoryName(course.category)}</span>
-            <CourseStatusBadge status={course.status} />
+            <span className="rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-teal-pale">{courseCategoryName(course)}</span>
+            <CourseStatusBadge status={course.status} note={course.availabilityNote} />
           </div>
           <h1 className="mt-5 font-display text-5xl font-black leading-[.95] tracking-tight sm:text-6xl"><RevealLines>{course.name}</RevealLines></h1>
           <p className="mt-5 max-w-lg text-base leading-7 text-white/80 sm:text-lg">{course.summary}</p>
@@ -68,8 +67,8 @@ function campusNames(course: Course) {
   return course.campuses?.map((id) => CAMPUSES.find((campus) => campus.id === id)?.name).join(', ')
 }
 
-export function CourseInformationGrid({ course }: { course: Course }) {
-  const sessions = getCourseSessions(course.slug)
+/** `sessions`: this course's upcoming dates (GET /academy/batches?course=). */
+export function CourseInformationGrid({ course, sessions }: { course: Course; sessions: CourseSession[] }) {
   const rows: [LucideIcon, string, ReactNode][] = [
     [ClipboardCheck, 'Course format', course.format],
     [Clock, 'Duration', course.duration],
@@ -120,8 +119,8 @@ export function QualificationOutcome({ course }: { course: Course }) {
   )
 }
 
-export function CourseBookingPanel({ course }: { course: Course }) {
-  const sessions = getCourseSessions(course.slug)
+/** `sessions`: this course's upcoming dates (GET /academy/batches?course=). */
+export function CourseBookingPanel({ course, sessions }: { course: Course; sessions: CourseSession[] }) {
   const open = course.status === 'enrolment-open' && sessions.length > 0
   return (
     <div id="enrol" className="scroll-mt-6 rounded-3xl bg-white p-6 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_16%,transparent)] sm:p-7">
@@ -129,19 +128,19 @@ export function CourseBookingPanel({ course }: { course: Course }) {
       <h2 className="mt-2 font-display text-2xl font-bold">{course.name}</h2>
       <div className="mt-4 flex items-baseline justify-between border-b border-mist pb-4">
         <CoursePrice course={course} className="text-2xl" />
-        <CourseStatusBadge status={course.status} />
+        <CourseStatusBadge status={course.status} note={course.availabilityNote} />
       </div>
       {open ? (
         <ul className="mt-4 space-y-2">
           {sessions.map((session) => (
             <li key={session.id} className="flex items-center justify-between rounded-xl bg-paper-bright p-3 text-sm">
-              <span className="font-semibold">{new Date(session.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+              <span className="font-semibold">{new Date(`${session.startDate}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span>
               {session.remaining !== undefined && <span className="text-xs text-slate">{session.remaining} places left</span>}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-4 text-sm leading-6 text-slate-strong">{course.status === 'enquiry' ? 'This programme is arranged on enquiry. Tell us what you need and the Academy will get back to you.' : course.status === 'launching-2027' ? 'This course launches in 2027. Dates and delivery arrangements will be published once confirmed.' : 'Dates for this course haven’t been announced yet.'}</p>
+        <p className="mt-4 text-sm leading-6 text-slate-strong">{course.status === 'enquiry' ? 'This programme is arranged on enquiry. Tell us what you need and the Academy will get back to you.' : course.status === 'launching-soon' ? `${course.availabilityNote ? `${course.availabilityNote}.` : 'This course is launching soon.'} Dates and delivery arrangements will be published once confirmed.` : 'Dates for this course haven’t been announced yet.'}</p>
       )}
       {depositEligible(course) && <p className="mt-4 rounded-xl bg-mist p-3 text-xs leading-5 text-slate-strong">Courses over ₹25,000 can be secured with a deposit, with the balance due {BALANCE_DUE_DAYS_BEFORE} days before the course.{course.depositAmount ? ` Deposit: ${formatRupees(course.depositAmount)}.` : ' Deposit amount to be confirmed.'}</p>}
       <div className="mt-5 grid gap-2 [&>*]:w-full [&>*]:justify-center">

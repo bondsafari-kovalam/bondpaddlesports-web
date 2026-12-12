@@ -1,22 +1,41 @@
 /**
  * The booking flow: one booking for a group, made of activities, each joined by some or all of the group.
  *
- * Pure data and rules shared by the booking UI and (later) the server route, so prices and
- * validation are computed the same way on both sides. Activities and prices come from the
- * activity catalogue; sessions, seats, tax and charges come from the booking adapter.
+ * Pure data and rules shared by the booking UI and its tests. Locations and the activities each one offers (price,
+ * duration, people limits, minimum age) come from the API (GET /locations, GET /locations/{slug}/activities, see
+ * services/booking-search.service.ts); sessions, seats and the final price come from GET /sessions and the quote.
  */
 
-import { getActivity, offeringPrice } from '@/lib/activities'
 import type { Availability, Session } from '@/lib/booking'
-import { locations, type LocationImage } from '@/lib/locations'
+import type { LocationImage } from '@/lib/locations'
+import { toE164 } from '@/lib/phone'
 
-/** The only bookable activities. */
-export const GROUP_ACTIVITY_SLUGS = ['kayaking', 'canoeing', 'stand-up-paddleboarding'] as const
+/** An activity or location slug as the API writes them (lowercase words joined by hyphens). */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** One person is a booking too; larger groups are arranged on WhatsApp. */
 export const GROUP_SIZE = { min: 1, max: 20 }
 
-export type GroupActivityOption = { slug: string; name: string; price?: number; duration?: string; image?: LocationImage }
+/**
+ * An activity offered at the chosen location. `price` is per person in rupees (undefined = on request);
+ * `minPeople`/`maxPeople` are the location's limits per booking; each session's own limits still apply.
+ */
+export type GroupActivityOption = {
+  slug: string
+  name: string
+  price?: number
+  duration?: string
+  image?: LocationImage
+  minPeople?: number
+  maxPeople?: number
+  minimumAge?: number
+}
+
+/** How many of a group of `groupSize` can join `option`: its people limits, never more than the group. */
+export function pickLimits(option: Pick<GroupActivityOption, 'minPeople' | 'maxPeople'> | undefined, groupSize: number) {
+  const max = Math.max(1, Math.min(groupSize, option?.maxPeople ?? groupSize))
+  return { min: Math.min(Math.max(1, option?.minPeople ?? 1), max), max }
+}
 
 /** An activity in the booking: how many of the group join it, and their preferred session ('' = no preference). */
 export type ActivityPick = { slug: string; people: number; sessionId: string }
@@ -39,22 +58,6 @@ export const BOOKING_STEPS: { id: BookingStep; label: string }[] = [
   { id: 'times', label: 'Times & price' },
   { id: 'details', label: 'Your details' },
 ]
-
-/** The bookable activities offered at a location, priced from the catalogue (undefined = not configured). */
-export function groupActivitiesAt(locationSlug: string): GroupActivityOption[] {
-  return GROUP_ACTIVITY_SLUGS.flatMap((slug) => {
-    const activity = getActivity(slug)
-    const offering = activity?.offerings.find((item) => item.locationSlug === locationSlug && item.source !== 'planned')
-    if (!activity || !offering) return []
-    const duration = offering.duration ?? (activity.durationMinutes ? `${activity.durationMinutes} min` : undefined)
-    return [{ slug, name: activity.name, price: offeringPrice(offering), duration, image: activity.image }]
-  })
-}
-
-/** Operating locations where at least one bookable activity runs. */
-export function groupLocations() {
-  return locations.filter((location) => location.status === 'operating' && groupActivitiesAt(location.slug).length > 0).map(({ slug, name }) => ({ slug, name }))
-}
 
 /** A smaller group can't have more people in an activity than are coming. */
 export const fitPicks = (picks: ActivityPick[], people: number) => picks.map((pick) => ({ ...pick, people: Math.min(pick.people, people) }))
@@ -98,14 +101,19 @@ export const pickField = (slug: string, field: 'people' | 'session') => `${slug}
 const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 const isPhone = (value: string) => /^\+?[\d\s-]{10,16}$/.test(value)
 
-/** Errors for one step, keyed by field. Later steps re-check earlier ones so a stale draft can't slip through. */
-export function validateStep(step: BookingStep, draft: BookingDraft, context: { today: string; sessions: Session[]; options: GroupActivityOption[] }): BookingErrors {
+/**
+ * Errors for one step, keyed by field. Later steps re-check earlier ones so a stale draft can't slip through.
+ * `live`: real sessions (BOOKING_ENGINE_CONNECTED). Each activity then needs a time of its own that fits its party
+ * size, and the contact details must be what POST /bookings accepts (email required, phone in E.164 form).
+ * `locations`: the slugs of the locations taking bookings (from the API).
+ */
+export function validateStep(step: BookingStep, draft: BookingDraft, context: { today: string; locations: string[]; sessions: Session[]; options: GroupActivityOption[]; live?: boolean }): BookingErrors {
   const errors: BookingErrors = {}
   const order = BOOKING_STEPS.findIndex((item) => item.id === step)
   const reaches = (target: BookingStep) => order >= BOOKING_STEPS.findIndex((item) => item.id === target)
 
   if (reaches('when')) {
-    if (!groupLocations().some((location) => location.slug === draft.locationSlug)) errors.location = 'Choose a location.'
+    if (!context.locations.includes(draft.locationSlug)) errors.location = 'Choose a location.'
     if (!draft.date) errors.date = 'Choose a date.'
     else if (context.today && draft.date < context.today) errors.date = 'Choose today or a later date.'
     if (!Number.isInteger(draft.people) || draft.people < GROUP_SIZE.min) errors.people = 'Add at least one person.'
@@ -118,24 +126,39 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
     else if (draft.picks.some((pick) => !offered.has(pick.slug))) errors.activities = 'One of these activities isn’t offered at this location.'
     else if (new Set(draft.picks.map((pick) => pick.slug)).size !== draft.picks.length) errors.activities = 'Each activity can be added once.'
     for (const pick of draft.picks) {
-      if (!Number.isInteger(pick.people) || pick.people < 1 || pick.people > draft.people) errors[pickField(pick.slug, 'people')] = `Choose between 1 and ${draft.people} ${draft.people === 1 ? 'person' : 'people'}.`
+      const option = context.options.find((item) => item.slug === pick.slug)
+      const field = pickField(pick.slug, 'people')
+      const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+      if (!Number.isInteger(pick.people) || pick.people < 1 || pick.people > draft.people) errors[field] = `Choose between 1 and ${people(draft.people)}.`
+      else if (option?.minPeople !== undefined && pick.people < option.minPeople) errors[field] = option.minPeople > draft.people ? `${option.name} here needs at least ${people(option.minPeople)} per booking. Add more people, or message us.` : `${option.name} here needs at least ${people(option.minPeople)} per booking.`
+      else if (option?.maxPeople !== undefined && pick.people > option.maxPeople) errors[field] = `${option.name} here takes at most ${people(option.maxPeople)} per booking. For a bigger group, message us.`
     }
   }
 
   if (reaches('times')) {
     for (const pick of draft.picks) {
-      if (!pick.sessionId) continue
-      const session = context.sessions.find((item) => item.id === pick.sessionId)
-      if (!session) errors[pickField(pick.slug, 'session')] = 'This time isn’t available on this date. Choose another.'
-      else if (session.seatsRemaining < pick.people) errors[pickField(pick.slug, 'session')] = `Only ${session.seatsRemaining} places left at this time. Choose another time.`
+      const field = pickField(pick.slug, 'session')
+      if (!pick.sessionId) {
+        if (context.live) errors[field] = 'Choose a time.'
+        continue
+      }
+      const session = context.sessions.find((item) => item.id === pick.sessionId && (!context.live || item.activitySlug === pick.slug))
+      if (!session) errors[field] = 'This time isn’t available on this date. Choose another.'
+      else if (session.seatsRemaining < pick.people) errors[field] = `Only ${session.seatsRemaining} places left at this time. Choose another time.`
+      else if (session.minPerBooking !== undefined && pick.people < session.minPerBooking) errors[field] = `This time needs at least ${session.minPerBooking} people per booking.`
+      else if (session.maxPerBooking !== undefined && pick.people > session.maxPerBooking) errors[field] = `This time takes at most ${session.maxPerBooking} people per booking.`
     }
   }
 
   if (step === 'details') {
-    if (!draft.lead.name.trim()) errors['lead-name'] = 'Enter your name.'
-    else if (draft.lead.name.trim().length > 80) errors['lead-name'] = 'Use 80 characters or fewer.'
-    if (!isPhone(draft.lead.phone.trim())) errors['lead-phone'] = 'Enter a valid WhatsApp number.'
-    if (draft.lead.email.trim() && !isEmail(draft.lead.email.trim())) errors['lead-email'] = 'Enter a valid email address, or leave it empty.'
+    const name = draft.lead.name.trim()
+    const email = draft.lead.email.trim()
+    if (!name) errors['lead-name'] = 'Enter your name.'
+    else if (context.live && name.length < 2) errors['lead-name'] = 'Enter your full name.'
+    else if (name.length > 80) errors['lead-name'] = 'Use 80 characters or fewer.'
+    if (context.live ? !toE164(draft.lead.phone) : !isPhone(draft.lead.phone.trim())) errors['lead-phone'] = context.live ? 'Enter a valid mobile number (with the country code if it isn’t Indian).' : 'Enter a valid WhatsApp number.'
+    if (context.live && !email) errors['lead-email'] = 'Enter your email: we send your booking confirmation there.'
+    else if (email && (!isEmail(email) || email.length > 254)) errors['lead-email'] = context.live ? 'Enter a valid email address.' : 'Enter a valid email address, or leave it empty.'
     if (!draft.acceptedTerms) errors.terms = 'Accept the booking terms to continue.'
   }
 
@@ -169,6 +192,7 @@ export function readBookingStart(params: Record<string, string | string[] | unde
     date: /^\d{4}-\d{2}-\d{2}$/.test(one('date') ?? '') ? one('date') : undefined,
     session: one('session')?.slice(0, 40),
     people: Number.isInteger(people) && people >= GROUP_SIZE.min ? Math.min(people, GROUP_SIZE.max) : undefined,
-    activity: GROUP_ACTIVITY_SLUGS.find((slug) => slug === one('activity')),
+    // Any well-formed slug: the flow then checks it against what the location offers (from the API).
+    activity: SLUG.test(one('activity') ?? '') ? one('activity')!.slice(0, 80) : undefined,
   }
 }
