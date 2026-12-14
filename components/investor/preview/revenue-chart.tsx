@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Table2, BarChart3 } from 'lucide-react'
-import type { Granularity, SeriesPoint } from '@/lib/investor/mock/performance'
+import type { Granularity, SeriesPoint } from '@/lib/investor/performance'
 import { DeltaChip, Panel, SegmentedControl, formatCount, formatRupees, formatRupeesCompact } from './preview-ui'
 
 /**

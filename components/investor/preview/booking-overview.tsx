@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { CheckCircle2, CircleDashed, Clock3, XCircle } from 'lucide-react'
-import type { BookingOverview as Overview, BreakdownRow, OverviewRange, StatusRow } from '@/lib/investor/mock/performance'
+import type { BookingOverview as Overview, BreakdownRow, OverviewRange, StatusRow } from '@/lib/investor/performance'
 import { Panel, SegmentedControl, formatCount, formatRupees } from './preview-ui'
 
 const STATUS_ICONS: Record<StatusRow['status'], typeof CheckCircle2> = { completed: CheckCircle2, confirmed: Clock3, pending: CircleDashed, cancelled: XCircle }
@@ -63,6 +63,7 @@ function BreakdownList({ title, rows }: { title: string; rows: BreakdownRow[] })
   return (
     <div>
       <h3 className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">{title}</h3>
+      {rows.length === 0 && <p className="mt-3 text-sm text-slate">No completed bookings this month yet.</p>}
       <ul className="mt-3 space-y-3.5">
         {rows.map((row) => (
           <li key={row.name}>
@@ -71,7 +72,7 @@ function BreakdownList({ title, rows }: { title: string; rows: BreakdownRow[] })
               <span className="shrink-0 tabular-nums"><span className="font-bold">{formatRupees(row.revenue)}</span> <span className="text-slate">· {Math.round((row.revenue / total) * 100)}%</span></span>
             </div>
             <div className="mt-1.5 flex items-center gap-3">
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-mist" aria-hidden><div className="h-full rounded-full bg-teal" style={{ width: `${(row.revenue / max) * 100}%` }} /></div>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-mist" aria-hidden><div className="h-full rounded-full bg-teal" style={{ width: `${Math.max(0, (row.revenue / max) * 100)}%` }} /></div>
               <span className="w-24 shrink-0 text-right text-xs text-slate tabular-nums">{formatCount(row.bookings)} bookings</span>
             </div>
           </li>

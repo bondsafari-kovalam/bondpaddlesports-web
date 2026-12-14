@@ -1,6 +1,7 @@
 import 'server-only'
 import { headers } from 'next/headers'
 import { visitorIp } from '@/lib/learner/routes'
+import type { PerformanceView } from './performance'
 import { InvestorApiError, type PortalDocument } from './portal'
 
 /**
@@ -94,4 +95,10 @@ export async function portalDocuments(token: string, max = 500): Promise<PortalD
     if (page >= totalPages || data.length === 0) break
   }
   return items.slice(0, max)
+}
+
+/** Business performance figures; `snapshot` is null while staff have not shared them. */
+export async function portalPerformance(token: string): Promise<PerformanceView> {
+  const { data } = await portalApi<PerformanceView>('/performance', { token })
+  return data
 }
