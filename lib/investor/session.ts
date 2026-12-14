@@ -1,70 +1,94 @@
 import 'server-only'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { getInvestorConfig, type InvestorConfig } from './config'
+import { portalApi } from './api'
+import { InvestorApiError, OPAQUE_TOKEN, type PortalPerson, type SessionInfo } from './portal'
 
 /**
- * Stateless signed session for the single demo administrator. No database: the cookie carries
- * the claims plus an HMAC-SHA256 signature, and every protected request re-verifies both.
+ * Investor portal sign-in, enforced by the Bond API (/api/v1/investor-portal). Two HttpOnly cookies, scoped to
+ * /investor, never readable by page scripts:
  *
- * Limitation: without persistent storage a session can't be revoked individually. Logout deletes
- * the cookie, but a copied token stays valid until it expires (SESSION_HOURS). To end every
- * session at once, change INVESTOR_SESSION_SECRET or INVESTOR_ADMIN_PASSWORD and redeploy.
+ *   bond_investor_session  the API session token. Pending after the shared user ID/password (it can only confirm a
+ *                          mobile number, 15 minutes); confirmed once the number is confirmed (8 hours).
+ *   bond_investor_device   "this browser confirmed this number": sent back on the next sign-in, so a known number
+ *                          skips the SMS code here (90 days). Kept on sign-out.
+ *
+ * Every protected page and route asks the API about the session; nothing here trusts the cookie alone.
  */
 export const SESSION_COOKIE = 'bond_investor_session'
-const SESSION_HOURS = 8
+export const DEVICE_COOKIE = 'bond_investor_device'
 
-export type InvestorSession = { sub: 'admin'; role: 'admin'; iat: number; exp: number }
+export type InvestorState =
+  | { kind: 'signed_out' }
+  /** Shared login passed; name + mobile number not confirmed yet. */
+  | { kind: 'needs_phone'; token: string }
+  | { kind: 'signed_in'; token: string; person: PortalPerson; expiresAt: string }
+  /** The API could not answer (not configured, down): show a notice rather than a sign-in loop. */
+  | { kind: 'unavailable' }
 
-// The password is mixed into the key so changing it also invalidates existing sessions.
-const signingKey = (config: InvestorConfig) => createHmac('sha256', config.sessionSecret).update(`investor-session:${config.password}`).digest()
-const sign = (payload: string, config: InvestorConfig) => createHmac('sha256', signingKey(config)).update(payload).digest('base64url')
+/** The current sign-in, asked of the API once per request. */
+export const getInvestorState = cache(async (): Promise<InvestorState> => {
+  const token = await sessionToken()
+  if (!token) return { kind: 'signed_out' }
+  try {
+    const { data } = await portalApi<SessionInfo>('/session', { token })
+    if (data.verified && data.person) return { kind: 'signed_in', token, person: data.person, expiresAt: data.expiresAt }
+    return { kind: 'needs_phone', token }
+  } catch (error) {
+    if (error instanceof InvestorApiError && error.status === 401) return { kind: 'signed_out' }
+    return { kind: 'unavailable' }
+  }
+})
 
-export function createSessionToken(config: InvestorConfig) {
-  const now = Math.floor(Date.now() / 1000)
-  const session: InvestorSession = { sub: 'admin', role: 'admin', iat: now, exp: now + SESSION_HOURS * 3600 }
-  const payload = Buffer.from(JSON.stringify(session)).toString('base64url')
-  return { token: `${payload}.${sign(payload, config)}`, maxAge: SESSION_HOURS * 3600 }
+export async function sessionToken(): Promise<string | undefined> {
+  const value = (await cookies()).get(SESSION_COOKIE)?.value
+  return value && OPAQUE_TOKEN.test(value) ? value : undefined
 }
 
-function verifySessionToken(token: string | undefined, config: InvestorConfig): InvestorSession | null {
-  const [payload, signature] = token?.split('.') ?? []
-  if (!payload || !signature) return null
-  const expected = Buffer.from(sign(payload, config))
-  const given = Buffer.from(signature)
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null
-  try {
-    const session = JSON.parse(Buffer.from(payload, 'base64url').toString()) as InvestorSession
-    if (session.sub !== 'admin' || session.role !== 'admin' || typeof session.exp !== 'number') return null
-    return session.exp > Date.now() / 1000 ? session : null
-  } catch {
-    return null
+export async function deviceToken(): Promise<string | undefined> {
+  const value = (await cookies()).get(DEVICE_COOKIE)?.value
+  return value && OPAQUE_TOKEN.test(value) ? value : undefined
+}
+
+/** The confirmed sign-in, or null. */
+export async function getInvestorSession() {
+  const state = await getInvestorState()
+  return state.kind === 'signed_in' ? state : null
+}
+
+/** For protected pages: the confirmed sign-in, or a redirect to the step still missing. */
+export async function requireInvestorSession() {
+  const state = await getInvestorState()
+  if (state.kind === 'signed_in') return state
+  redirect(state.kind === 'needs_phone' ? '/investor/verify' : '/investor/login')
+}
+
+const cookieOptions = (expiresAt: string) => {
+  const maxAge = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict' as const,
+    // Scoped to the portal, so the cookies aren't sent with requests to the public site.
+    path: '/investor',
+    maxAge,
+    priority: 'high' as const,
   }
 }
 
-/** The verified session, or null. Never trusts anything the browser sends except the signed cookie. */
-export async function getInvestorSession() {
-  // Read the cookie before anything else: it marks every caller as per-request, so a portal page
-  // can never be prerendered at build time (e.g. a static redirect baked in when env vars are absent).
-  const token = (await cookies()).get(SESSION_COOKIE)?.value
-  const result = getInvestorConfig()
-  if (!result.ok) return null
-  return verifySessionToken(token, result.config)
+export async function setSessionCookie(token: string, expiresAt: string) {
+  ;(await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt))
 }
 
-/** For protected pages: returns the session or redirects to the login page. */
-export async function requireInvestorSession() {
-  const session = await getInvestorSession()
-  if (!session) redirect('/investor/login')
-  return session
+export async function clearSessionCookie() {
+  ;(await cookies()).set(SESSION_COOKIE, '', { ...cookieOptions(new Date().toISOString()), maxAge: 0 })
 }
 
-export const sessionCookieOptions = (maxAge: number) => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict' as const,
-  // Scoped to the portal, so the cookie isn't sent with requests to the public site.
-  path: '/investor',
-  maxAge,
-})
+export async function setDeviceCookie(token: string, expiresAt: string) {
+  ;(await cookies()).set(DEVICE_COOKIE, token, cookieOptions(expiresAt))
+}
+
+export async function clearDeviceCookie() {
+  ;(await cookies()).set(DEVICE_COOKIE, '', { ...cookieOptions(new Date().toISOString()), maxAge: 0 })
+}

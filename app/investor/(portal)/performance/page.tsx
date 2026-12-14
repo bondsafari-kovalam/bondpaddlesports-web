@@ -3,9 +3,10 @@ import { ArrowRight } from 'lucide-react'
 import { PageIntro } from '@/components/investor/portal-ui'
 import { BookingOverview, BookingPerformance } from '@/components/investor/preview/booking-overview'
 import { KpiCards } from '@/components/investor/preview/kpi-cards'
-import { NotificationList } from '@/components/investor/preview/notification-list'
 import { Panel, SampleDataBanner, formatDateTime } from '@/components/investor/preview/preview-ui'
 import { ReportLibrary } from '@/components/investor/preview/report-library'
+import { ReportUpdates } from '@/components/investor/report-updates'
+import { portalDocuments } from '@/lib/investor/api'
 import { RevenueChart } from '@/components/investor/preview/revenue-chart'
 import { getPerformanceSnapshot } from '@/lib/investor/mock/performance'
 import { requireInvestorSession } from '@/lib/investor/session'
@@ -15,7 +16,8 @@ export const metadata: Metadata = { title: 'Business performance' }
 const link = 'inline-flex items-center gap-1.5 text-sm font-semibold text-teal underline-offset-4 hover:underline'
 
 export default async function PerformancePage() {
-  await requireInvestorSession()
+  const session = await requireInvestorSession()
+  const reports = await portalDocuments(session.token, 10).catch(() => null)
   // SAMPLE DATA: swap for the investor analytics API when it exists (same PerformanceSnapshot shape).
   const snapshot = getPerformanceSnapshot()
 
@@ -37,10 +39,10 @@ export default async function PerformancePage() {
         <BookingPerformance byActivity={snapshot.byActivity} byLocation={snapshot.byLocation} averageTicket={snapshot.averageTicket} />
         <div className="grid gap-6 lg:grid-cols-2">
           <Panel title="Latest reports" actions={<a href="/investor/reports" className={link}>All reports<ArrowRight className="size-4" aria-hidden /></a>}>
-            <ReportLibrary compact />
+            {reports === null ? <p className="text-sm text-slate">Reports can’t be loaded right now.</p> : <ReportLibrary reports={reports} compact />}
           </Panel>
-          <Panel title="Notifications" actions={<a href="/investor/notifications" className={link}>View all<ArrowRight className="size-4" aria-hidden /></a>}>
-            <NotificationList today={snapshot.today} limit={4} />
+          <Panel title="Updates" actions={<a href="/investor/notifications" className={link}>View all<ArrowRight className="size-4" aria-hidden /></a>}>
+            <ReportUpdates documents={reports} limit={4} />
           </Panel>
         </div>
       </div>
