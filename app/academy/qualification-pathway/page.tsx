@@ -2,10 +2,10 @@ import type { Metadata } from 'next'
 import { ArrowRight, ChevronDown, Waves } from 'lucide-react'
 import { AcademyFinalCTA, AcademyHero, AcademyShell, PartnerNote, QualificationPathway, SectionHeading, goldButton } from '@/components/academy/academy-sections'
 import { Pending, focusRing } from '@/components/locations/primitives'
-import { QUALIFICATION_LEVELS, WATER_ENVIRONMENTS, courseHref, type Course, type QualificationLevelInfo } from '@/lib/academy'
+import { courseHref, type Course, type QualificationLevelInfo, type WATER_ENVIRONMENTS } from '@/lib/academy'
 import { RevealGroup } from '@/components/motion/reveal'
 import { HERO_IMAGES } from '@/lib/hero-images'
-import { getAcademyCatalogue } from '@/services/academy.service'
+import { getAcademyCatalogue, getAcademyReferenceData } from '@/services/academy.service'
 
 const description = 'The Bond Safari Academy qualification pathway: Try, Learn, Qualify, Lead, Coach, Tutor. Personal Awards, Instructor, Leader, Coach and Tutor levels explained.'
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 const pending = <Pending>From the Paddle UK Qualification Pathway, pending.</Pending>
 
 /** `courses`: the published catalogue; a level lists every course at that level, whatever its category. */
-function QualificationStageCard({ info, courses }: { info: QualificationLevelInfo; courses: Course[] }) {
+function QualificationStageCard({ info, courses, environments }: { info: QualificationLevelInfo; courses: Course[]; environments: typeof WATER_ENVIRONMENTS }) {
   const related = info.level ? courses.filter((course) => course.level === info.level) : []
   const rows: [string, string | undefined][] = [
     ['Intended learner', info.intendedLearner],
@@ -27,7 +27,7 @@ function QualificationStageCard({ info, courses }: { info: QualificationLevelInf
     ['Learning outcomes', info.learningOutcomes],
     ['Assessment & progression', info.progression],
     ['Scope of practice', info.scope],
-    ['Water environments', info.environments?.map((id) => WATER_ENVIRONMENTS.find((env) => env.id === id)?.name).join(', ')],
+    ['Water environments', info.environments?.map((id) => environments.find((env) => env.id === id)?.name).join(', ')],
   ]
   return (
     <details id={info.id} className="group scroll-mt-6 rounded-3xl bg-white ring-1 ring-ink/5 open:shadow-[0_20px_50px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]">
@@ -56,7 +56,7 @@ function QualificationStageCard({ info, courses }: { info: QualificationLevelInf
 export const revalidate = 60
 
 export default async function PathwayPage() {
-  const { courses } = await getAcademyCatalogue()
+  const [{ courses }, { qualificationLevels, waterEnvironments }] = await Promise.all([getAcademyCatalogue(), getAcademyReferenceData()])
   return (
     <AcademyShell>
       <AcademyHero
@@ -76,7 +76,7 @@ export default async function PathwayPage() {
       <section className="bg-white/60 px-5 py-20 lg:px-8 lg:py-24" aria-labelledby="levels">
         <div className="mx-auto max-w-5xl">
           <SectionHeading id="levels" eyebrow="Qualification levels" title="What each level means." />
-          <div className="mt-10 space-y-4">{QUALIFICATION_LEVELS.map((info) => <QualificationStageCard key={info.id} info={info} courses={courses} />)}</div>
+          <div className="mt-10 space-y-4">{qualificationLevels.map((info) => <QualificationStageCard key={info.id} info={info} courses={courses} environments={waterEnvironments} />)}</div>
         </div>
       </section>
 
@@ -99,7 +99,7 @@ export default async function PathwayPage() {
       <section className="bg-ink px-5 py-20 text-white lg:px-8 lg:py-24" aria-labelledby="environments">
         <div className="mx-auto max-w-7xl">
           <SectionHeading id="environments" tone="dark" eyebrow="Water environments" title="Where each qualification applies." intro="Qualifications are tied to specific water environments. Each course lists only the environments its qualification actually covers." />
-          <RevealGroup as="ol" className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{WATER_ENVIRONMENTS.map((env, index) => (
+          <RevealGroup as="ol" className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{waterEnvironments.map((env, index) => (
               <li key={env.id} className="rounded-3xl bg-white/[.06] p-6">
                 <Waves className="size-7 text-teal-bright" strokeWidth={1.2 + index * 0.4} aria-hidden />
                 <h3 className="mt-6 font-display text-2xl font-bold">{env.name}</h3>

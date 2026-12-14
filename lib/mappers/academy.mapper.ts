@@ -1,5 +1,8 @@
-import type { CampusId, Course, CourseCategory, CourseSession, CourseStatus, Discipline, Faq, QualificationLevel, WaterEnvironmentId } from '@/lib/academy'
+import type { CAMPUSES, CampusId, Course, CourseCategory, CourseSession, CourseStatus, Discipline, Faq, QualificationLevel, QualificationLevelInfo, WATER_ENVIRONMENTS, WaterEnvironmentId } from '@/lib/academy'
 import type {
+  ApiAcademyCampus,
+  ApiQualificationLevel,
+  ApiWaterEnvironmentInfo,
   ApiAcademyBatch,
   ApiAcademyCategory,
   ApiAcademyCourse,
@@ -44,6 +47,11 @@ const DISCIPLINE: Record<ApiDiscipline, Discipline> = {
 }
 
 const CAMPUS: Record<ApiCampus, CampusId> = { kovalam: 'kovalam', muziris_kochi: 'muziris-kochi', kodenchery: 'kodenchery' }
+
+/** The website campus id for an API campus code (e.g. `muziris_kochi` → `muziris-kochi`), if known. */
+export function campusIdOf(code: string | null | undefined): CampusId | undefined {
+  return code && code in CAMPUS ? CAMPUS[code as ApiCampus] : undefined
+}
 
 const WATER: Record<ApiWaterEnvironment, WaterEnvironmentId> = {
   very_sheltered: 'very-sheltered',
@@ -145,5 +153,33 @@ export function toCourseSession(api: ApiAcademyBatch): CourseSession | null {
     capacity: api.capacity ?? undefined,
     remaining: api.seatsRemaining ?? undefined,
     status: api.status,
+  }
+}
+
+// ---- reference data (GET /academy/campuses, /qualification-levels, /water-environments) ----------------------------
+
+const optional = (value: string | null | undefined) => (value && value.trim() ? value.trim() : undefined)
+/** API codes use underscores; the website's ids (and page anchors such as #tutor) use hyphens. */
+const hyphen = (code: string) => code.replaceAll('_', '-')
+
+export function toCampusInfo(api: ApiAcademyCampus): (typeof CAMPUSES)[number] {
+  return { id: campusIdOf(api.code) ?? (hyphen(api.code) as CampusId), name: api.name, planned: optional(api.plannedLabel) ?? 'Planned campus', focus: api.focus ?? [] }
+}
+
+export function toWaterEnvironmentInfo(api: ApiWaterEnvironmentInfo): (typeof WATER_ENVIRONMENTS)[number] {
+  return { id: hyphen(api.code) as WaterEnvironmentId, name: api.name, definition: optional(api.definition) }
+}
+
+export function toQualificationLevelInfo(api: ApiQualificationLevel): QualificationLevelInfo {
+  return {
+    id: hyphen(api.code),
+    name: api.name,
+    level: api.courseLevel ? LEVEL[api.courseLevel] : undefined,
+    intendedLearner: optional(api.intendedLearner),
+    entryRequirements: optional(api.entryRequirements),
+    learningOutcomes: optional(api.learningOutcomes),
+    progression: optional(api.progression),
+    scope: optional(api.scope),
+    environments: api.environments?.length ? api.environments.map((code) => hyphen(code) as WaterEnvironmentId) : undefined,
   }
 }

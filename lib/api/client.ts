@@ -70,9 +70,12 @@ api.interceptors.response.use(
   },
   (error: AxiosError<ApiErrorBody>) => {
     logCall(error.config, error.response?.status ?? error.code ?? 'ERR')
-    const body = error.response?.data?.error
-    return Promise.reject(
-      new ApiError(body?.message ?? error.message, error.response?.status, body?.code ?? error.code, body?.requestId, body?.details, retryAfterSeconds(error.response?.headers?.['retry-after'])),
-    )
+    return Promise.reject(toApiError(error))
   },
 )
+
+/** An axios failure as an ApiError carrying the API's own code, message, details and Retry-After. */
+export function toApiError(error: AxiosError<ApiErrorBody>) {
+  const body = error.response?.data?.error
+  return new ApiError(body?.message ?? error.message, error.response?.status, body?.code ?? error.code, body?.requestId, body?.details, retryAfterSeconds(error.response?.headers?.['retry-after']))
+}

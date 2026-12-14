@@ -24,6 +24,9 @@ const nextConfig = {
       // Location and activity photos uploaded through the admin panel (S3).
       { protocol: 'https', hostname: '*.s3.ap-south-1.amazonaws.com' },
     ],
+    // Development only: on NAT64/DNS64 networks S3 resolves to 64:ff9b::/96 addresses, which the optimizer treats as
+    // private and rejects with 400. remotePatterns above still limit which hosts can be fetched. Off in production.
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== 'production',
     deviceSizes: [420, 640, 828, 1080, 1280, 1600, 2048],
     imageSizes: [96, 160, 256, 384],
     minimumCacheTTL: 2592000,

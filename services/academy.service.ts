@@ -2,7 +2,11 @@ import { cache } from 'react'
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import {
+  CAMPUSES,
   COURSE_CATEGORIES,
+  QUALIFICATION_LEVELS,
+  WATER_ENVIRONMENTS,
+  type QualificationLevelInfo,
   courseSessions as builtInSessions,
   courses as builtInCourses,
   getCourse as getBuiltInCourse,
@@ -10,8 +14,8 @@ import {
   type CourseCategory,
   type CourseSession,
 } from '@/lib/academy'
-import { toCourse, toCourseCategory, toCourseSession } from '@/lib/mappers/academy.mapper'
-import type { AcademyBatchQuery, AcademyCourseQuery, ApiAcademyBatch, ApiAcademyCategory, ApiAcademyCourse } from '@/types/academy'
+import { toCampusInfo, toCourse, toCourseCategory, toCourseSession, toQualificationLevelInfo, toWaterEnvironmentInfo } from '@/lib/mappers/academy.mapper'
+import type { AcademyBatchQuery, AcademyCourseQuery, ApiAcademyBatch, ApiAcademyCampus, ApiAcademyCategory, ApiAcademyCourse, ApiQualificationLevel, ApiWaterEnvironmentInfo } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
 
 const paths = endpoints.academy
@@ -39,6 +43,11 @@ export const academyService = {
     const { data } = await api.get<ApiSuccess<ApiAcademyBatch[]>>(paths.batches(), { params: query })
     return data.data
   },
+
+  /** Public reference data, in admin order (active entries only). */
+  listCampuses: async () => (await api.get<ApiSuccess<ApiAcademyCampus[]>>(paths.campuses(), { params: { limit: 100 } })).data.data,
+  listQualificationLevels: async () => (await api.get<ApiSuccess<ApiQualificationLevel[]>>(paths.qualificationLevels(), { params: { limit: 100 } })).data.data,
+  listWaterEnvironments: async () => (await api.get<ApiSuccess<ApiWaterEnvironmentInfo[]>>(paths.waterEnvironments(), { params: { limit: 100 } })).data.data,
 }
 
 const describe = (error: unknown) => (error instanceof ApiError ? `${error.status ?? ''} ${error.code ?? ''} ${error.message}`.trim() : error)
@@ -138,3 +147,34 @@ export const getCourseSessions = cache(async (courseSlug?: string): Promise<Cour
 export async function getCourseSlugs() {
   return (await getAcademyCatalogue()).courses.map((course) => course.slug)
 }
+
+export type AcademyReferenceData = {
+  campuses: typeof CAMPUSES
+  qualificationLevels: QualificationLevelInfo[]
+  waterEnvironments: typeof WATER_ENVIRONMENTS
+  source: AcademySource
+}
+
+export const FALLBACK_REFERENCE_DATA: AcademyReferenceData = { campuses: CAMPUSES, qualificationLevels: QUALIFICATION_LEVELS, waterEnvironments: WATER_ENVIRONMENTS, source: 'fallback' }
+
+/**
+ * Campuses, qualification levels and water environments from the admin panel (GET /academy/campuses,
+ * /academy/qualification-levels, /academy/water-environments). Each list falls back to the built-in one when the API
+ * is unreachable or has none, so the pages keep their current content.
+ */
+export const getAcademyReferenceData = cache(async (): Promise<AcademyReferenceData> => {
+  const [campuses, levels, environments] = await Promise.allSettled([
+    sharedRead('campuses', academyService.listCampuses),
+    sharedRead('qualification-levels', academyService.listQualificationLevels),
+    sharedRead('water-environments', academyService.listWaterEnvironments),
+  ])
+  const failed = [campuses, levels, environments].find((result) => result.status === 'rejected')
+  if (failed) console.error('[academy] reference data read failed; using the built-in lists where needed:', describe((failed as PromiseRejectedResult).reason))
+  const pick = <A, T>(result: PromiseSettledResult<A[]>, map: (row: A) => T, fallback: T[]) => (result.status === 'fulfilled' && result.value.length ? result.value.map(map) : fallback)
+  return {
+    campuses: pick(campuses, toCampusInfo, CAMPUSES),
+    qualificationLevels: pick(levels, toQualificationLevelInfo, QUALIFICATION_LEVELS),
+    waterEnvironments: pick(environments, toWaterEnvironmentInfo, WATER_ENVIRONMENTS),
+    source: failed ? 'fallback' : 'api',
+  }
+})

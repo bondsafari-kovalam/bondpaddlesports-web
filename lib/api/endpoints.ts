@@ -50,6 +50,10 @@ export const endpoints = {
     /** Upcoming dates of published courses (`expensive` rate limit: call from the server, cached). */
     batches: () => '/academy/batches',
     verifyCertificate: () => '/academy/certificates/verify',
+    /** Public reference data. */
+    campuses: () => '/academy/campuses',
+    qualificationLevels: () => '/academy/qualification-levels',
+    waterEnvironments: () => '/academy/water-environments',
   },
   /** Anonymous form submissions; each answers 201 `{ received, reference }`. */
   enquiries: {

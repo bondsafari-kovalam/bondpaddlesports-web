@@ -1,0 +1,323 @@
+'use client'
+
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
+import { AlertCircle, CheckCircle2, Loader2, MailCheck } from 'lucide-react'
+import { CheckboxField, TextField, isEmail, primaryButton } from '@/components/academy/form-kit'
+import { focusRing } from '@/components/locations/primitives'
+import { toE164 } from '@/lib/phone'
+import { fieldErrors, isUnauthorized, learnerErrorMessage, learnerService } from '@/services/learner.service'
+import { safeNext, useLearner } from '@/store/learner.store'
+import type { RegisterLearnerBody } from '@/types/learner'
+
+/** Mirrors the API's learner password policy, so most mistakes show before sending. The API still decides. */
+export const PASSWORD_MIN = 10
+const PASSWORD_HINT = `At least ${PASSWORD_MIN} characters, with at least 4 different characters. Don’t use your email name.`
+
+function passwordProblem(password: string, email: string) {
+  if (password.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
+  if (new Set(password).size < 4) return 'Use at least 4 different characters.'
+  const name = email.split('@')[0]?.toLowerCase()
+  if (name && name.length >= 3 && password.toLowerCase().includes(name)) return 'Don’t include your email name in the password.'
+  return ''
+}
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
+
+function useFocusFirstError() {
+  const formRef = useRef<HTMLFormElement>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (attempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.focus()
+  }, [attempt])
+  return { formRef, focusErrors: () => setAttempt((n) => n + 1) }
+}
+
+function FormError({ children }: { children: ReactNode }) {
+  return <p role="alert" tabIndex={-1} className="flex gap-2 rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger outline-none"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{children}</p>
+}
+
+function Success({ children }: { children: ReactNode }) {
+  return <p role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success"><CheckCircle2 className="size-5 shrink-0" aria-hidden /><span>{children}</span></p>
+}
+
+function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>{busy && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />}{children}</button>
+}
+
+const linkClass = `font-bold text-teal underline-offset-4 hover:underline ${focusRing}`
+
+/** The card the auth pages sit in (same card style as the Academy forms). */
+export function AuthCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-lg rounded-3xl bg-white p-6 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_10%,transparent)] sm:p-8">
+      <h2 className="font-display text-2xl font-bold">{title}</h2>
+      {intro && <p className="mt-2 text-sm leading-6 text-slate">{intro}</p>}
+      <div className="mt-6">{children}</div>
+    </div>
+  )
+}
+
+// ---- sign in -------------------------------------------------------------------------------------------------------
+
+export function LoginForm({ next }: { next?: string }) {
+  const router = useRouter()
+  const setProfile = useLearner((state) => state.setProfile)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { formRef, focusErrors } = useFocusFirstError()
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const data = new FormData(event.currentTarget)
+    const email = text(data, 'email')
+    const password = String(data.get('password') ?? '')
+    const e: Record<string, string> = {}
+    if (!email) e.email = 'Enter your email address.'
+    if (!password) e.password = 'Enter your password.'
+    setErrors(e)
+    setMessage('')
+    if (Object.keys(e).length) return focusErrors()
+    setBusy(true)
+    try {
+      const session = await learnerService.login(email, password, !!data.get('remember'))
+      setProfile(session.learner)
+      router.replace(safeNext(next))
+    } catch (error) {
+      setMessage(isUnauthorized(error) ? 'Incorrect email or password.' : learnerErrorMessage(error, 'We couldn’t sign you in. Please try again.'))
+      focusErrors()
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+      {message && <FormError>{message}</FormError>}
+      <TextField label="Email" name="email" type="email" autoComplete="email" error={errors.email} />
+      <TextField label="Password" name="password" type="password" autoComplete="current-password" error={errors.password} />
+      <CheckboxField name="remember">Keep me signed in on this device for 30 days</CheckboxField>
+      <SubmitButton busy={busy}>Sign in</SubmitButton>
+      <div className="flex flex-wrap justify-between gap-3 text-sm">
+        <a href="/academy/forgot-password" className={linkClass}>Forgot your password?</a>
+        <a href={`/academy/register${next ? `?next=${encodeURIComponent(safeNext(next))}` : ''}`} className={linkClass}>Create an account</a>
+      </div>
+    </form>
+  )
+}
+
+// ---- register ------------------------------------------------------------------------------------------------------
+
+export function RegisterForm({ next }: { next?: string }) {
+  const router = useRouter()
+  const setProfile = useLearner((state) => state.setProfile)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { formRef, focusErrors } = useFocusFirstError()
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const data = new FormData(event.currentTarget)
+    const email = text(data, 'email')
+    const password = String(data.get('password') ?? '')
+    const fullName = text(data, 'fullName')
+    const phoneRaw = text(data, 'phone')
+    const dateOfBirth = text(data, 'dateOfBirth')
+    const city = text(data, 'city')
+    const ecName = text(data, 'emergencyName')
+    const ecPhoneRaw = text(data, 'emergencyPhone')
+    const phone = phoneRaw ? toE164(phoneRaw) : undefined
+    const ecPhone = ecPhoneRaw ? toE164(ecPhoneRaw) : undefined
+
+    const e: Record<string, string> = {}
+    if (fullName.length < 2) e.fullName = 'Enter your full name.'
+    if (!isEmail(email)) e.email = 'Enter a valid email address.'
+    const weak = passwordProblem(password, email)
+    if (weak) e.password = weak
+    if (phoneRaw && !phone) e.phone = 'Enter a valid phone number with country code, e.g. +91 98765 43210.'
+    if (dateOfBirth && dateOfBirth >= new Date().toISOString().slice(0, 10)) e.dateOfBirth = 'Enter a date in the past.'
+    if (ecName || ecPhoneRaw) {
+      if (ecName.length < 2) e.emergencyName = 'Enter the emergency contact’s name, or leave both fields empty.'
+      if (!ecPhone) e.emergencyPhone = 'Enter a valid phone number, or leave both fields empty.'
+    }
+    setErrors(e)
+    setMessage('')
+    if (Object.keys(e).length) return focusErrors()
+
+    const body: RegisterLearnerBody = { email, password, fullName }
+    if (phone) body.phone = phone
+    if (dateOfBirth) body.dateOfBirth = dateOfBirth
+    if (city) body.city = city
+    if (ecName && ecPhone) body.emergencyContact = { name: ecName, phone: ecPhone }
+    if (data.get('marketingOptIn')) body.marketingOptIn = true
+
+    setBusy(true)
+    try {
+      const session = await learnerService.register(body)
+      setProfile(session.learner)
+      router.replace(safeNext(next))
+    } catch (error) {
+      const fields = fieldErrors(error)
+      setErrors({
+        fullName: fields.fullName ?? '', email: fields.email ?? '', password: fields.password ? `Password ${fields.password}.` : '',
+        phone: fields.phone ?? '', dateOfBirth: fields.dateOfBirth ?? '', city: fields.city ?? '',
+        emergencyName: fields['emergencyContact.name'] ?? '', emergencyPhone: fields['emergencyContact.phone'] ?? '',
+      })
+      setMessage(learnerErrorMessage(error, 'We couldn’t create your account. Please try again.'))
+      focusErrors()
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+      {message && <FormError>{message}</FormError>}
+      <TextField label="Full name" name="fullName" autoComplete="name" maxLength={120} error={errors.fullName || undefined} />
+      <TextField label="Email" name="email" type="email" autoComplete="email" maxLength={254} error={errors.email || undefined} />
+      <TextField label="Password" name="password" type="password" autoComplete="new-password" maxLength={256} hint={PASSWORD_HINT} error={errors.password || undefined} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone || undefined} />
+        <TextField label="Date of birth" name="dateOfBirth" type="date" optional error={errors.dateOfBirth || undefined} />
+      </div>
+      <TextField label="City" name="city" autoComplete="address-level2" maxLength={120} optional error={errors.city || undefined} />
+      <fieldset className="space-y-4 rounded-2xl border border-line p-4">
+        <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate">Emergency contact <span className="font-semibold normal-case tracking-normal">(optional)</span></legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label="Name" name="emergencyName" maxLength={120} error={errors.emergencyName || undefined} />
+          <TextField label="Phone" name="emergencyPhone" type="tel" error={errors.emergencyPhone || undefined} />
+        </div>
+      </fieldset>
+      <CheckboxField name="marketingOptIn">Send me Academy news and course dates by email. <span className="text-slate">Optional; unsubscribe any time.</span></CheckboxField>
+      <SubmitButton busy={busy}>Create account</SubmitButton>
+      <p className="text-sm text-slate">Already have an account? <a href={`/academy/login${next ? `?next=${encodeURIComponent(safeNext(next))}` : ''}`} className={linkClass}>Sign in</a></p>
+    </form>
+  )
+}
+
+// ---- forgot / reset password -----------------------------------------------------------------------------------------
+
+export function ForgotPasswordForm() {
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [done, setDone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { formRef, focusErrors } = useFocusFirstError()
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const email = text(new FormData(event.currentTarget), 'email')
+    setMessage('')
+    if (!isEmail(email)) {
+      setError('Enter a valid email address.')
+      return focusErrors()
+    }
+    setError('')
+    setBusy(true)
+    try {
+      setDone((await learnerService.forgotPassword(email)).message)
+    } catch (failure) {
+      setMessage(learnerErrorMessage(failure))
+      focusErrors()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (done) return <Success>{done}</Success>
+  return (
+    <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+      {message && <FormError>{message}</FormError>}
+      <TextField label="Email" name="email" type="email" autoComplete="email" error={error || undefined} />
+      <SubmitButton busy={busy}>Send reset link</SubmitButton>
+      <p className="text-sm"><a href="/academy/login" className={linkClass}>Back to sign in</a></p>
+    </form>
+  )
+}
+
+const LINK_TOKEN = /^[A-Za-z0-9_-]{43}$/
+
+export function ResetPasswordForm({ token }: { token?: string }) {
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [done, setDone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { formRef, focusErrors } = useFocusFirstError()
+
+  if (!token || !LINK_TOKEN.test(token)) {
+    return <FormError>This link is invalid or has expired. <a href="/academy/forgot-password" className="underline">Ask for a new one.</a></FormError>
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const password = String(new FormData(event.currentTarget).get('newPassword') ?? '')
+    setMessage('')
+    const weak = passwordProblem(password, '')
+    if (weak) {
+      setError(weak)
+      return focusErrors()
+    }
+    setError('')
+    setBusy(true)
+    try {
+      setDone((await learnerService.resetPassword(token!, password)).message)
+    } catch (failure) {
+      const fields = fieldErrors(failure)
+      if (fields.newPassword) setError(`Password ${fields.newPassword}.`)
+      setMessage(learnerErrorMessage(failure))
+      focusErrors()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (done) return <div className="space-y-4"><Success>{done}</Success><a href="/academy/login" className={primaryButton}>Sign in</a></div>
+  return (
+    <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+      {message && <FormError>{message}</FormError>}
+      <TextField label="New password" name="newPassword" type="password" autoComplete="new-password" maxLength={256} hint={PASSWORD_HINT} error={error || undefined} />
+      <SubmitButton busy={busy}>Change password</SubmitButton>
+    </form>
+  )
+}
+
+// ---- verify email ----------------------------------------------------------------------------------------------------
+
+export function VerifyEmail({ token }: { token?: string }) {
+  const valid = !!token && LINK_TOKEN.test(token)
+  const [state, setState] = useState<'checking' | 'verified' | 'failed'>(valid ? 'checking' : 'failed')
+  const [message, setMessage] = useState(valid ? '' : 'This link is invalid or has expired. Ask for a new one.')
+  const started = useRef(false)
+
+  useEffect(() => {
+    if (!valid || started.current) return
+    started.current = true
+    learnerService.verifyEmail(token!).then(
+      () => setState('verified'),
+      (error) => {
+        setMessage(learnerErrorMessage(error, 'We couldn’t verify your email. Please try again.'))
+        setState('failed')
+      },
+    )
+  }, [token, valid])
+
+  if (state === 'checking') return <p className="flex items-center gap-2 text-sm text-slate" role="status"><Loader2 className="size-4 animate-spin" aria-hidden />Checking your link…</p>
+  if (state === 'verified') {
+    return (
+      <div className="space-y-4">
+        <p role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success"><MailCheck className="size-5 shrink-0" aria-hidden />Your email address is verified.</p>
+        <a href="/account/courses" className={primaryButton}>Go to my courses</a>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-4">
+      <FormError>{message}</FormError>
+      <p className="text-sm text-slate">Signed in? You can send a new link from <a href="/account/courses" className={linkClass}>My courses</a>.</p>
+    </div>
+  )
+}

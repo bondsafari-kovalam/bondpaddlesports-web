@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { ArrowRight, Briefcase, Compass, MapPin } from 'lucide-react'
 import { CareerInterestForm } from '@/components/academy/academy-forms'
-import { AcademyHero, AcademyShell, CampusCards, GUIDE_PROGRAMME_SLUG, PartnerNote, QualificationPathway, SectionHeading, goldButton } from '@/components/academy/academy-sections'
+import { LiveCampusCards } from '@/components/academy/campus-cards'
+import { AcademyHero, AcademyShell, GUIDE_PROGRAMME_SLUG, PartnerNote, QualificationPathway, SectionHeading, goldButton } from '@/components/academy/academy-sections'
 import { Pending } from '@/components/locations/primitives'
 import { CAMPUSES, formatRupees } from '@/lib/academy'
 import { HERO_IMAGES } from '@/lib/hero-images'
@@ -71,7 +72,7 @@ export default async function CareersPage() {
 
       <section className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24" aria-labelledby="campuses">
         <SectionHeading id="campuses" eyebrow="Training campuses" title={<span className="flex items-center gap-3"><MapPin className="size-9 text-teal" aria-hidden />Planned campuses</span>} />
-        <div className="mt-10"><CampusCards /></div>
+        <div className="mt-10"><LiveCampusCards /></div>
       </section>
 
       <section id="interest" className="scroll-mt-6 bg-white px-5 py-20 lg:px-8 lg:py-24" aria-labelledby="interest-title">

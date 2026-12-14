@@ -55,7 +55,10 @@ export type CheckoutResult = { status: 'paid'; response: VerifyPaymentBody } | {
  * checkout open so the guest can retry another method; only closing it settles as `failed` (if an attempt failed)
  * or `dismissed`.
  */
-export async function openCheckout(order: PaymentOrder): Promise<CheckoutResult> {
+/** What Checkout needs from an order: a booking order (POST /payments/order) or an Academy one (POST /academy/payments/create-order). */
+export type CheckoutOrder = { checkout: Omit<PaymentOrder['checkout'], 'notes' | 'provider' | 'amountMinor'> & { notes: Record<string, string | undefined> } }
+
+export async function openCheckout(order: CheckoutOrder): Promise<CheckoutResult> {
   await loadCheckout()
   const Razorpay = window.Razorpay
   if (!Razorpay) throw new Error('Razorpay Checkout is unavailable')

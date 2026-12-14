@@ -9,59 +9,52 @@
  *   "Register interest" on courses posts to POST /enquiries/notify-me from components/locations/notify-me.tsx.
  *   Catalogue reads (categories, courses, dates) live in services/academy.service.ts and run on the server.
  *
- * Not connected (no backend endpoint yet), so these return an honest "not connected" result: course enrolment with
- * payment, learner accounts, private document storage, Academy review/approval, notifications, member discounts and
- * Shop starter kits.
+ * Learner accounts, enrolment, payment and documents go through the website's /api/academy proxy
+ * (services/learner.service.ts), which keeps the session in an HttpOnly cookie.
+ *
+ * Still not connected (no backend yet): member discounts, Shop starter kits, eLearning links, joining instructions.
  */
 
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
-import { BALANCE_DUE_DAYS_BEFORE, depositEligible, type Course, type CourseSession } from '@/lib/academy'
+import { BALANCE_DUE_DAYS_BEFORE, depositEligible, type Course } from '@/lib/academy'
 import { toE164 } from '@/lib/phone'
 import { enquiryService } from '@/services/enquiry.service'
 import type { ApiCertificateCheck, CareerExperience, SchoolProgrammeInterest } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
+import type { LearnerDocumentKind, LearnerEnrolmentStatus, LearnerPaymentStatus } from '@/types/learner'
 
-/** Enrolment and payment are not connected yet; enquiries and catalogue reads are. */
-export const ACADEMY_BACKEND_CONNECTED = false
-
-export type EnrolmentStatus =
-  | 'draft'
-  | 'awaiting-payment'
-  | 'awaiting-document-review'
-  | 'approved'
-  | 'additional-information-required'
-  | 'rejected'
-  | 'cancelled'
-  | 'refunded'
-
-export const ENROLMENT_STATUS: Record<EnrolmentStatus, { label: string; guidance: string; tone: 'neutral' | 'pending' | 'good' | 'bad' }> = {
-  draft: { label: 'Draft', guidance: 'Your enrolment has not been submitted yet.', tone: 'neutral' },
-  'awaiting-payment': { label: 'Awaiting payment', guidance: 'Complete payment to hold your place.', tone: 'pending' },
-  'awaiting-document-review': { label: 'Awaiting document review', guidance: 'The Academy team is checking your documents against the entry requirements.', tone: 'pending' },
-  approved: { label: 'Approved', guidance: 'You’re confirmed. Joining instructions will follow.', tone: 'good' },
-  'additional-information-required': { label: 'Additional information required', guidance: 'Please upload the documents the Academy has asked for.', tone: 'pending' },
-  rejected: { label: 'Rejected', guidance: 'You don’t yet meet the entry requirements. We’ll explain your options, including a preparation course or refund.', tone: 'bad' },
+/** Enrolment statuses as the API sends them, with the wording learners see. */
+export const ENROLMENT_STATUS: Record<LearnerEnrolmentStatus, { label: string; guidance: string; tone: 'neutral' | 'pending' | 'good' | 'bad' }> = {
+  payment_pending: { label: 'Awaiting payment', guidance: 'Complete payment before the hold runs out to keep your place.', tone: 'pending' },
+  pending: { label: 'Awaiting review', guidance: 'The Academy team is reviewing your enrolment and documents against the entry requirements.', tone: 'pending' },
+  confirmed: { label: 'Confirmed', guidance: 'Your place is confirmed. Joining instructions will follow.', tone: 'good' },
+  rejected: { label: 'Not accepted', guidance: 'The Academy couldn’t accept this enrolment. We’ll explain your options, including a preparation course or refund.', tone: 'bad' },
   cancelled: { label: 'Cancelled', guidance: 'This enrolment was cancelled.', tone: 'neutral' },
-  refunded: { label: 'Refunded', guidance: 'Your payment has been refunded.', tone: 'neutral' },
 }
 
-export type DocumentKind = 'certificate' | 'logbook' | 'photo-id'
-export type EnrolmentDocument = { kind: DocumentKind; fileName: string; status: 'uploaded' | 'accepted' | 'needs-replacement' }
+export const PAYMENT_STATUS: Record<LearnerPaymentStatus, string> = {
+  not_required: 'No payment needed',
+  unpaid: 'Unpaid',
+  deposit_paid: 'Deposit paid',
+  paid: 'Paid in full',
+  refunded: 'Refunded',
+}
 
-export type Enrolment = {
-  reference: string
-  courseSlug: string
-  session?: CourseSession
-  status: EnrolmentStatus
-  amountPaid: number
-  balanceDue: number
-  balanceDueDate?: string
-  documents: EnrolmentDocument[]
-  requiredDocuments: DocumentKind[]
-  joiningInstructions?: string
-  eLearningUrl?: string
-  certificateNumber?: string
+export const DOCUMENT_KIND_LABELS: Record<LearnerDocumentKind, string> = {
+  identity_proof: 'Photo ID',
+  qualification_certificate: 'Previous certificates',
+  diving_certificate: 'Diving certificate',
+  logbook: 'Logbook',
+  experience_certificate: 'Experience certificate',
+  passport_photo: 'Passport photo',
+  other: 'Other document',
+}
+
+/** Rupees from the API's paise string (exact for whole rupees, rounded to 2 places otherwise). */
+export function minorToRupees(minor: string | null | undefined) {
+  const value = Number(minor ?? 0) / 100
+  return Number.isFinite(value) ? value : 0
 }
 
 export type PaymentOption = { id: 'full' | 'deposit'; label: string; payNow: number; balance: number; available: boolean; note?: string }
@@ -84,8 +77,6 @@ export function paymentOptions(course: Course, participants = 1): PaymentOption[
 }
 
 export type ServiceResult<T> = { ok: true; data: T } | { ok: false; reason: 'not-connected' | 'error'; message: string }
-
-const notConnected = (what: string): ServiceResult<never> => ({ ok: false, reason: 'not-connected', message: `${what} is not connected yet.` })
 
 /** Trimmed text, or undefined for blank/missing values (the API rejects empty optional strings). */
 function str(value: unknown) {
@@ -157,10 +148,6 @@ export async function submitEnquiry(kind: 'careers' | 'schools' | 'contact', pay
   }
 }
 
-export async function createEnrolment(_payload: Record<string, unknown>): Promise<ServiceResult<Enrolment>> {
-  return notConnected('Enrolment and payment')
-}
-
 export type CertificateRecord = { certificateNumber: string; holderInitial: string; surname: string; course: string; awardedOn: string; expiresOn?: string; deliveredBy: string }
 
 /** Certificate numbers as printed: capitals, digits and hyphens (the API's format). */
@@ -184,8 +171,4 @@ export async function verifyCertificate(certificateNumber: string, surname: stri
     const message = error instanceof ApiError && error.status === 429 ? 'Too many checks from this connection. Please wait a minute and try again.' : 'We couldn’t check this right now. Please try again later.'
     return { ok: false, reason: 'error', message }
   }
-}
-
-export async function getLearnerEnrolments(): Promise<ServiceResult<Enrolment[]>> {
-  return notConnected('Learner accounts')
 }

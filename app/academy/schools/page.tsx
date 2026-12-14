@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { ArrowRight, CalendarRange, School, ShieldCheck, Target, Users } from 'lucide-react'
 import { SchoolEnquiryForm } from '@/components/academy/academy-forms'
-import { AcademyHero, AcademyShell, CampusCards, SectionHeading, goldButton } from '@/components/academy/academy-sections'
+import { LiveCampusCards } from '@/components/academy/campus-cards'
+import { AcademyHero, AcademyShell, SectionHeading, goldButton } from '@/components/academy/academy-sections'
 import { DevNote, Pending } from '@/components/locations/primitives'
 import { RevealGroup } from '@/components/motion/reveal'
 import { HERO_IMAGES } from '@/lib/hero-images'
@@ -51,7 +52,7 @@ export default function SchoolsPage() {
       <section className="bg-mist px-5 py-20 lg:px-8 lg:py-24" aria-labelledby="where">
         <div className="mx-auto max-w-7xl">
           <SectionHeading id="where" eyebrow="Where" title={<span className="flex items-center gap-3"><School className="size-9 text-teal" aria-hidden />Planned campuses</span>} intro="Muziris–Kochi is planned with a schools focus from 2028." />
-          <div className="mt-10"><CampusCards /></div>
+          <div className="mt-10"><LiveCampusCards /></div>
         </div>
       </section>
 

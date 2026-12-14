@@ -143,9 +143,10 @@ export function CourseCategoryCard({ category, courses: inCategory }: { category
 
 export { QualificationPathway } from '@/components/academy/pathway-timeline'
 
-export function CampusCards() {
+/** `campuses`: from the admin panel via LiveCampusCards (campus-cards.tsx); the built-in list by default. */
+export function CampusCards({ campuses = CAMPUSES }: { campuses?: typeof CAMPUSES }) {
   return (
-    <RevealGroup as="ol" className="border-t border-line">{CAMPUSES.map((campus, i) => (
+    <RevealGroup as="ol" className="border-t border-line">{campuses.map((campus, i) => (
         <li key={campus.id} className="grid gap-4 border-b border-line py-7 md:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-center md:gap-8">
           <span className="text-xs font-semibold tracking-[0.3em] text-slate-light">0{i + 1}</span>
           <div>

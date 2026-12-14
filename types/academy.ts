@@ -174,3 +174,20 @@ export type NotifyMeBody = {
 
 /** Every enquiry endpoint answers 201 with this. */
 export type ApiEnquiryReceipt = { received: true; reference: string }
+
+/** GET /academy/campuses, /academy/qualification-levels, /academy/water-environments (public reference data). */
+export type ApiAcademyCampus = { id: string; code: string; name: string; region: string | null; plannedLabel: string | null; focus: string[]; description: string | null; sortOrder: number }
+export type ApiQualificationLevel = {
+  id: string
+  code: string
+  name: string
+  courseLevel: ApiCourseLevel | null
+  intendedLearner: string | null
+  entryRequirements: string | null
+  learningOutcomes: string | null
+  progression: string | null
+  scope: string | null
+  environments: string[]
+  sortOrder: number
+}
+export type ApiWaterEnvironmentInfo = { id: string; code: string; name: string; definition: string | null; sortOrder: number }

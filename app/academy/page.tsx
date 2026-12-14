@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import { ArrowRight } from 'lucide-react'
 import { AcademyContactForm } from '@/components/academy/academy-forms'
+import { LiveCampusCards } from '@/components/academy/campus-cards'
 import {
   AcademyAudienceCards,
   AcademyFinalCTA,
   AcademyHero,
   AcademyShell,
-  CampusCards,
   CourseCategoryCard,
   FeaturedCourses,
   GUIDE_PROGRAMME_SLUG,
@@ -91,7 +91,7 @@ export default async function AcademyPage() {
       <section className="px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="campuses">
         <div className="mx-auto max-w-7xl">
           <SectionHeading id="campuses" eyebrow="Training campuses" title="Where the Academy is heading." intro="Three planned campuses. None is operating as an Academy campus yet; dates are planned and subject to confirmation." />
-          <div className="mt-12"><CampusCards /></div>
+          <div className="mt-12"><LiveCampusCards /></div>
         </div>
       </section>
 
