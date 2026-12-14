@@ -199,7 +199,7 @@ export function ActivitySafetySection({ activity }: { activity: Activity }) {
         {rows.filter(([, value]) => value || !activity.safetyInformation).map(([label, value]) => (
           <div key={label}>
             <dt className="text-xs font-bold uppercase tracking-wider text-teal-pale">{label}</dt>
-            <dd className="mt-1 text-sm leading-6 text-white/85">{value ?? <span className="italic text-white/60">Awaiting approved client wording.</span>}</dd>
+            <dd className="mt-1 whitespace-pre-line text-sm leading-6 text-white/85">{value ??<span className="italic text-white/60">Awaiting approved client wording.</span>}</dd>
           </div>
         ))}
       </dl>

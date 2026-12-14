@@ -27,10 +27,26 @@ export async function getBookingCatalogue(): Promise<BookingLocation[]> {
   return toBookingLocations(operating, Object.fromEntries(offerings))
 }
 
+/**
+ * Browser only: the catalogue load already on its way (1 + one request per operating location). Callers that start
+ * while it runs (React Strict Mode's second effect run, two components mounting together) share it instead of sending
+ * every request again. Cleared when it settles, so a retry after a failure always asks the API again. Never used on
+ * the server, where one module-level promise would be shared across visitors' requests.
+ */
+let catalogueInFlight: Promise<BookingLocation[]> | null = null
+
+function getBookingCatalogueOnce(): Promise<BookingLocation[]> {
+  if (typeof window === 'undefined') return getBookingCatalogue()
+  catalogueInFlight ??= getBookingCatalogue().finally(() => {
+    catalogueInFlight = null
+  })
+  return catalogueInFlight
+}
+
 /** getBookingCatalogue for a page or hook: never throws; a failure is logged and reported as `error`. */
 export async function loadBookingCatalogue(): Promise<CatalogueResult> {
   try {
-    return { status: 'ready', locations: await getBookingCatalogue() }
+    return { status: 'ready', locations: await getBookingCatalogueOnce() }
   } catch (error) {
     console.error('[booking] loading locations and activities failed:', error instanceof ApiError ? `${error.status ?? ''} ${error.code ?? ''} ${error.message}` : error)
     return { status: 'error', message: CATALOGUE_ERROR }

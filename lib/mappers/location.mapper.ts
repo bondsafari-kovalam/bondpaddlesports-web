@@ -12,6 +12,7 @@ import {
   type RelatedExperience,
   type VisitorInfo,
   type WaterType,
+  locations as builtInLocations,
 } from '@/lib/locations'
 import type {
   ApiDifficulty,
@@ -138,7 +139,12 @@ export function toLocation(api: LocationSummary | LocationDetail): Location {
   const profile: LocationProfile = isObject(api.profile) ? api.profile : {}
   const detail = api as Partial<LocationDetail>
   const fallbackAlt = `${api.name} paddling location`
-  const image = toImage(api.featuredImage, fallbackAlt) ?? toImage(detail.images?.[0], fallbackAlt)
+  // Cover: the image marked as featured in the admin panel, else the first upload, else this website's own photo for
+  // the same slug (as activities do), so a location without uploads isn't shown as "photography coming soon".
+  const image =
+    toImage(api.featuredImage, fallbackAlt) ??
+    toImage(detail.images?.[0], fallbackAlt) ??
+    builtInLocations.find((location) => location.slug === api.slug)?.image
   const gallery = (detail.images ?? [])
     .filter((item) => item.imageRole !== 'featured' && item.url !== image?.src)
     .flatMap((item) => toImage(item, fallbackAlt) ?? [])
