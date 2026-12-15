@@ -1,14 +1,15 @@
 import type { Metadata } from 'next'
 import { PageIntro } from '@/components/investor/portal-ui'
 import { ReportLibrary } from '@/components/investor/preview/report-library'
-import { portalDocuments } from '@/lib/investor/api'
+import { portalReports } from '@/lib/investor/api'
 import { requireInvestorSession } from '@/lib/investor/session'
 
 export const metadata: Metadata = { title: 'Reports' }
 
 export default async function ReportsPage() {
   const session = await requireInvestorSession()
-  const reports = await portalDocuments(session.token).catch(() => null)
+  // Feasibility studies and Documents page entries have pages of their own.
+  const reports = await portalReports(session.token).catch(() => null)
   return (
     <>
       <PageIntro eyebrow="Documents & reports" title="Business reports">

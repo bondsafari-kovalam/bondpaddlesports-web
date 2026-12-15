@@ -1,14 +1,14 @@
 import type { Metadata } from 'next'
 import { PageIntro } from '@/components/investor/portal-ui'
 import { ReportUpdates } from '@/components/investor/report-updates'
-import { portalDocuments } from '@/lib/investor/api'
+import { portalReports } from '@/lib/investor/api'
 import { requireInvestorSession } from '@/lib/investor/session'
 
 export const metadata: Metadata = { title: 'Updates' }
 
 export default async function NotificationsPage() {
   const session = await requireInvestorSession()
-  const documents = await portalDocuments(session.token, 50).catch(() => null)
+  const documents = await portalReports(session.token, 50).catch(() => null)
   return (
     <>
       <PageIntro eyebrow="Updates" title="What’s new">

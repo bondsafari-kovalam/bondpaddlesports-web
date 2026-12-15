@@ -6,7 +6,7 @@ import { KpiCards } from '@/components/investor/preview/kpi-cards'
 import { Panel, formatDateTime } from '@/components/investor/preview/preview-ui'
 import { ReportLibrary } from '@/components/investor/preview/report-library'
 import { ReportUpdates } from '@/components/investor/report-updates'
-import { portalDocuments, portalPerformance } from '@/lib/investor/api'
+import { portalPerformance, portalReports } from '@/lib/investor/api'
 import { RevenueChart } from '@/components/investor/preview/revenue-chart'
 import { requireInvestorSession } from '@/lib/investor/session'
 
@@ -36,7 +36,7 @@ export default async function PerformancePage() {
   const session = await requireInvestorSession()
   const [view, reports] = await Promise.all([
     portalPerformance(session.token).catch(() => null),
-    portalDocuments(session.token, 10).catch(() => null),
+    portalReports(session.token, 10).catch(() => null),
   ])
   const snapshot = view?.snapshot ?? null
 

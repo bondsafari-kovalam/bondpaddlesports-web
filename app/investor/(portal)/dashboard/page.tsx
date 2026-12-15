@@ -2,20 +2,31 @@ import type { Metadata } from 'next'
 import { ArrowRight, CalendarDays, FileText, Mail, Megaphone, Network, Phone } from 'lucide-react'
 import { MilestoneFilms } from '@/components/investor/milestone-films'
 import { PageIntro, PortalCard, SourceBadge, StatGrid } from '@/components/investor/portal-ui'
-import { DOCUMENTS, UPDATES, upcomingMilestones } from '@/lib/investor/content'
+import { upcomingMilestones } from '@/lib/investor/content'
 import { NETWORK_KPIS } from '@/lib/investor/network-data'
 import { CONFIDENTIAL_LINE, HEADLINE, INVESTOR_CONTACT, INVITATION, PROJECTIONS, PROJECTION_YEARS } from '@/lib/investor/round-data'
-import { portalDocuments } from '@/lib/investor/api'
-import { CATEGORY_LABELS, periodLabel } from '@/lib/investor/portal'
+import { portalDocuments, portalReports, portalUpdates } from '@/lib/investor/api'
+import { CATEGORY_LABELS, LIBRARY_SECTIONS, UPDATE_KIND_LABELS, periodLabel, updateWhen } from '@/lib/investor/portal'
 import { requireInvestorSession } from '@/lib/investor/session'
 
 export const metadata: Metadata = { title: 'Dashboard' }
+
+const ACCESS_LABELS = { download: 'Download', view_only: 'View only', on_request: 'On request', forthcoming: 'Forthcoming' } as const
 
 const link = 'inline-flex items-center gap-1.5 text-sm font-semibold text-teal underline-offset-4 hover:underline'
 
 export default async function InvestorDashboard() {
   const { person, token } = await requireInvestorSession()
-  const reports = await portalDocuments(token, 3).catch(() => null)
+  const [reports, library, updates] = await Promise.all([
+    portalReports(token, 3).catch(() => null),
+    portalDocuments(token, 500, 'library_document').catch(() => null),
+    portalUpdates(token, 3).catch(() => null),
+  ])
+  // Documents page entries in page order: by section, then by their order.
+  const sectionIndex = (key: string | undefined) => LIBRARY_SECTIONS.findIndex((s) => s.key === key)
+  const libraryEntries = (library ?? [])
+    .filter((d) => d.library)
+    .sort((a, b) => sectionIndex(a.library?.section) - sectionIndex(b.library?.section) || (a.library?.sortOrder ?? 0) - (b.library?.sortOrder ?? 0))
   const milestones = upcomingMilestones()
   const fy31 = PROJECTION_YEARS.indexOf('FY31')
   const row = (label: string) => PROJECTIONS.find((p) => p.label === label)?.values[fy31]
@@ -90,18 +101,24 @@ export default async function InvestorDashboard() {
           <a href="/investor/business-plan#projections" className={`${link} mt-3`}>Full projections, FY27–FY33 <ArrowRight className="size-4" aria-hidden /></a>
         </PortalCard>
 
-        <PortalCard title="Latest updates" source="deck">
-          <ul className="divide-y divide-line">{UPDATES.slice(0, 3).map((u) => (
-            <li key={u.id} className="flex gap-3 py-3 first:pt-0"><Megaphone className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden /><div><p className="text-sm font-semibold">{u.title}</p><p className="text-xs text-slate">{u.kind} · {u.when}</p></div></li>
-          ))}</ul>
+        <PortalCard title="Latest updates">
+          {updates === null
+            ? <p className="text-sm text-slate">Updates can’t be loaded right now.</p>
+            : updates.length === 0
+              ? <p className="text-sm text-slate">No updates published yet.</p>
+              : <ul className="divide-y divide-line">{updates.map((u) => (
+                  <li key={u.id} className="flex gap-3 py-3 first:pt-0"><Megaphone className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden /><div><p className="text-sm font-semibold">{u.title}</p><p className="text-xs text-slate">{UPDATE_KIND_LABELS[u.kind]} · {updateWhen(u)}</p></div></li>
+                ))}</ul>}
           <a href="/investor/updates" className={`${link} mt-4`}>All updates <ArrowRight className="size-4" aria-hidden /></a>
         </PortalCard>
 
         <PortalCard title="Documents">
-          <ul className="divide-y divide-line">{DOCUMENTS.slice(0, 4).map((d) => (
-            <li key={d.id} className="flex gap-3 py-3 first:pt-0"><FileText className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden /><div><p className="text-sm font-semibold">{d.title}</p><p className="text-xs text-slate">{d.category} · {d.status}</p></div></li>
-          ))}</ul>
-          <a href="/investor/documents" className={`${link} mt-4`}>Document library ({DOCUMENTS.length}) <ArrowRight className="size-4" aria-hidden /></a>
+          {library === null
+            ? <p className="text-sm text-slate">Documents can’t be loaded right now.</p>
+            : <ul className="divide-y divide-line">{libraryEntries.slice(0, 4).map((d) => (
+                <li key={d.id} className="flex gap-3 py-3 first:pt-0"><FileText className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden /><div><p className="text-sm font-semibold">{d.title}</p><p className="text-xs text-slate">{LIBRARY_SECTIONS.find((s) => s.key === d.library?.section)?.label ?? 'Documents'} · {ACCESS_LABELS[d.library?.access ?? 'forthcoming']}</p></div></li>
+              ))}</ul>}
+          <a href="/investor/documents" className={`${link} mt-4`}>Document library{library ? ` (${libraryEntries.length})` : ''} <ArrowRight className="size-4" aria-hidden /></a>
         </PortalCard>
 
         <PortalCard title="Latest reports">

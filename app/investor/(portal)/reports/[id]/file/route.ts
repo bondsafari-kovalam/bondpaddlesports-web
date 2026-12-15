@@ -1,4 +1,4 @@
-import { portalApi } from '@/lib/investor/api'
+import { portalApi, portalDocuments } from '@/lib/investor/api'
 import { InvestorApiError } from '@/lib/investor/portal'
 import { getInvestorSession } from '@/lib/investor/session'
 
@@ -18,6 +18,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const disposition = new URL(request.url).searchParams.get('disposition') === 'attachment' ? 'attachment' : 'inline'
 
   try {
+    // Feasibility studies are read only in the portal's reader (/investor/feasibility/<id>), never as a raw file.
+    const studies = await portalDocuments(session.token, 500, 'feasibility_study')
+    if (studies.some((study) => study.id === id)) return new Response('Not found', { status: 404, headers: refused })
+
     const { data } = await portalApi<{ url: string }>(`/documents/${id}/file`, { token: session.token, query: { disposition } })
     if (!/^https?:\/\//.test(data.url)) throw new InvestorApiError(502, 'BAD_GATEWAY', 'Unexpected file link')
     return new Response(null, { status: 303, headers: { ...refused, Location: data.url, 'Referrer-Policy': 'no-referrer' } })

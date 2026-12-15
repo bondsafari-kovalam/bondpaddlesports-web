@@ -4,9 +4,12 @@
  * No server-only imports, so unit tests can load it.
  */
 
-export type DocumentCategory = 'monthly_report' | 'weekly_report' | 'financial_statement' | 'booking_report' | 'company_document' | 'investor_update' | 'other'
+export type DocumentCategory = 'monthly_report' | 'weekly_report' | 'financial_statement' | 'booking_report' | 'company_document' | 'investor_update' | 'feasibility_study' | 'library_document' | 'other'
 export type ReportingPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'custom'
 export type DocumentFileType = 'pdf' | 'xlsx' | 'docx' | 'csv'
+
+/** File types the portal can show in its view-only readers; other "View only" files can't be opened online. */
+export const READABLE_FILE_TYPES: readonly DocumentFileType[] = ['pdf', 'csv']
 
 /** The signed-in person: the name they gave and their confirmed mobile number, masked ("+91••••••1223"). */
 export type PortalPerson = { fullName: string; phone: string; verifiedAt: string; visitCount: number }
@@ -32,6 +35,43 @@ export type StartResult =
 /** POST /investor-portal/phone/verify */
 export type VerifyResult = { person: PortalPerson; deviceToken: string; deviceExpiresAt: string }
 
+/** Stage of a location in the rollout (feasibility studies). */
+export type FeasibilityStage = 'hub' | 'live' | 'wave_1' | 'wave_2' | 'deferred'
+
+/** The card of a feasibility study, entered by staff in the admin panel with the study's file. */
+export type FeasibilityDetails = {
+  hub: string
+  hubArea: string | null
+  location: string
+  stage: FeasibilityStage
+  verdict: string
+  stats: { value: string; label: string }[]
+  /** Lowest first; hubs appear in the order of their first study. */
+  sortOrder: number
+}
+
+export const STAGE_LABELS: Record<FeasibilityStage, string> = { hub: 'Hub', live: 'Live', wave_1: 'Wave 1', wave_2: 'Wave 2', deferred: 'Deferred' }
+
+/** The Documents page (category `library_document`): which section lists an entry, and how investors get it. */
+export type LibrarySection = 'investment_round' | 'strategy' | 'academy' | 'legal'
+/** download: open and download · view_only: the portal viewer only · on_request / forthcoming: listed, no file served. */
+export type LibraryAccess = 'download' | 'view_only' | 'on_request' | 'forthcoming'
+export type LibraryDetails = { section: LibrarySection; access: LibraryAccess; version: string | null; periodLabel: string | null; sortOrder: number }
+
+/** Sections of the Documents page, in page order. */
+export const LIBRARY_SECTIONS: { key: LibrarySection; label: string }[] = [
+  { key: 'investment_round', label: 'Investment Round' },
+  { key: 'strategy', label: 'Strategy & Business Plans' },
+  { key: 'academy', label: 'Academy' },
+  { key: 'legal', label: 'Legal' },
+]
+
+/** A business report: always has a file. */
+export type PortalReport = PortalDocument & { file: NonNullable<PortalDocument['file']> }
+
+/** Business reports: not a feasibility study or a Documents page entry, which have pages of their own. */
+export const isReport = (document: PortalDocument) => document.category !== 'feasibility_study' && document.category !== 'library_document'
+
 /** GET /investor-portal/documents: the same list for every investor. */
 export type PortalDocument = {
   id: string
@@ -42,10 +82,37 @@ export type PortalDocument = {
   periodStart: string
   periodEnd: string
   publishedAt: string
-  file: { name: string; type: DocumentFileType; sizeBytes: number; pages: number | null }
+  /** Null only for a Documents page entry listed "on request" or "forthcoming" without a file. */
+  file: { name: string; type: DocumentFileType; sizeBytes: number; pages: number | null } | null
+  /** Set for category `feasibility_study` only. */
+  feasibility: FeasibilityDetails | null
+  /** Set for category `library_document` only. */
+  library: LibraryDetails | null
   /** Published in the last 14 days. */
   isNew: boolean
 }
+
+/** GET /investor-portal/updates: announcements staff publish in the admin panel (Investors → Updates). */
+export type PortalUpdate = {
+  id: string
+  kind: 'company_update' | 'location_development' | 'investment_round' | 'expansion'
+  title: string
+  summary: string
+  /** YYYY-MM-DD; newest first. */
+  date: string
+  /** Shown instead of the date when set, e.g. "Oct 2026". */
+  dateLabel: string | null
+}
+
+export const UPDATE_KIND_LABELS: Record<PortalUpdate['kind'], string> = {
+  company_update: 'Company update',
+  location_development: 'Location development',
+  investment_round: 'Investment round',
+  expansion: 'Expansion',
+}
+
+/** "9 Nov 2026", or the label staff set (e.g. "Oct 2026"). */
+export const updateWhen = (update: PortalUpdate) => update.dateLabel ?? dayMonthYear.format(day(update.date))
 
 /** Opaque token shape (base64url, 256 bits): anything else in a cookie is ignored. */
 export const OPAQUE_TOKEN = /^[A-Za-z0-9_-]{43}$/
@@ -57,6 +124,8 @@ export const CATEGORY_LABELS: Record<DocumentCategory, string> = {
   booking_report: 'Booking Reports',
   company_document: 'Company Documents',
   investor_update: 'Investor Updates',
+  feasibility_study: 'Feasibility Studies',
+  library_document: 'Documents',
   other: 'Other',
 }
 

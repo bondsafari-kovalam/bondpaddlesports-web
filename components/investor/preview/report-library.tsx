@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Download, ExternalLink, FileSpreadsheet, FileText, Search } from 'lucide-react'
-import { CATEGORY_LABELS, isSpreadsheet, periodLabel, type DocumentCategory, type DocumentFileType, type PortalDocument } from '@/lib/investor/portal'
+import { CATEGORY_LABELS, isSpreadsheet, periodLabel, type DocumentCategory, type DocumentFileType, type PortalReport } from '@/lib/investor/portal'
 import { SegmentedControl, formatBytes, formatDay } from './preview-ui'
 
 const FileGlyph = ({ type, className = '' }: { type: DocumentFileType; className?: string }) => {
@@ -21,7 +21,7 @@ type CategoryFilter = DocumentCategory | typeof ALL
  * Reports and documents shared with every investor (GET /investor-portal/documents). Open and Download go through
  * this site's /investor/reports/{id}/file, which asks the API for a short-lived link to the file.
  */
-export function ReportLibrary({ reports: all, compact = false }: { reports: PortalDocument[]; compact?: boolean }) {
+export function ReportLibrary({ reports: all, compact = false }: { reports: PortalReport[]; compact?: boolean }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>(ALL)
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest')

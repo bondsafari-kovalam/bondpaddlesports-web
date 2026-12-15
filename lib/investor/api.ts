@@ -2,7 +2,7 @@ import 'server-only'
 import { headers } from 'next/headers'
 import { visitorIp } from '@/lib/learner/routes'
 import type { PerformanceView } from './performance'
-import { InvestorApiError, type PortalDocument } from './portal'
+import { InvestorApiError, isReport, type DocumentCategory, type PortalDocument, type PortalReport, type PortalUpdate } from './portal'
 
 /**
  * Website server → Bond API for the investor portal (/api/v1/investor-portal/*). Runs only on the server:
@@ -86,10 +86,28 @@ export async function portalApi<T>(path: string, options: ApiOptions = {}): Prom
 }
 
 /** Published reports and documents (the same for every investor), newest first; every page up to `max`. */
-export async function portalDocuments(token: string, max = 500): Promise<PortalDocument[]> {
+export async function portalDocuments(token: string, max = 500, category?: DocumentCategory): Promise<PortalDocument[]> {
   const items: PortalDocument[] = []
   for (let page = 1; items.length < max; page += 1) {
-    const { data, meta } = await portalApi<PortalDocument[]>('/documents', { token, query: { page, limit: 100 } })
+    const { data, meta } = await portalApi<PortalDocument[]>('/documents', { token, query: { page, limit: 100, category } })
+    items.push(...data)
+    const totalPages = typeof meta.totalPages === 'number' ? meta.totalPages : 1
+    if (page >= totalPages || data.length === 0) break
+  }
+  return items.slice(0, max)
+}
+
+/** Business reports only (no feasibility studies or Documents page entries), newest first; up to `max`. */
+export async function portalReports(token: string, max = 500): Promise<PortalReport[]> {
+  const documents = await portalDocuments(token, 500)
+  return documents.filter((d): d is PortalReport => isReport(d) && d.file !== null).slice(0, max)
+}
+
+/** Published announcements for the Updates page, newest first; up to `max`. */
+export async function portalUpdates(token: string, max = 200): Promise<PortalUpdate[]> {
+  const items: PortalUpdate[] = []
+  for (let page = 1; items.length < max; page += 1) {
+    const { data, meta } = await portalApi<PortalUpdate[]>('/updates', { token, query: { page, limit: Math.min(100, max) } })
     items.push(...data)
     const totalPages = typeof meta.totalPages === 'number' ? meta.totalPages : 1
     if (page >= totalPages || data.length === 0) break

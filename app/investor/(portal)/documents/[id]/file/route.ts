@@ -1,65 +1,74 @@
-import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-import { findDocument } from '@/lib/investor/content'
+import { portalApi } from '@/lib/investor/api'
+import { InvestorApiError } from '@/lib/investor/portal'
 import { getInvestorSession } from '@/lib/investor/session'
 
 const robots = { 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' }
 const refused = { ...robots, 'Cache-Control': 'private, no-store' }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Upstream headers the reader needs: size and ranges for its progress bar, ETag for revalidation. */
+const PASSED_ON = ['content-length', 'content-range', 'etag', 'last-modified', 'accept-ranges']
 
 /**
- * Kept in this browser's own cache, but `no-cache` makes it ask on every visit: the session is
- * checked first, and an unchanged file answers 304 with no body. `no-transform` stops gzip from
- * dropping Content-Length, which the reader's progress bar needs.
+ * A same-origin fetch() from a page script. Browsers set the Sec-Fetch headers themselves and page scripts can't change
+ * them; a request without them (an old browser, a script outside a browser) is let through, as the session still guards it.
  */
-const cacheable = { ...robots, 'Cache-Control': 'private, no-cache, no-transform' }
-
-/** Tagged by content hash, so a replaced file gets a new tag even when its size and timestamp don't change. */
-async function load(file: string) {
-  const bytes = new Uint8Array(await readFile(path.join(process.cwd(), 'private', 'investor-documents', file)))
-  return { bytes, tag: `"${createHash('sha256').update(bytes).digest('base64url').slice(0, 27)}"` }
-}
-
-/** One `bytes=` range (start-end, start-, or -suffix); null means send the whole file, 'invalid' means 416. */
-function parseRange(header: string | null, size: number): { start: number; end: number } | null | 'invalid' {
-  const match = header?.match(/^bytes=(\d*)-(\d*)$/)
-  if (!match || (!match[1] && !match[2])) return null
-  if (!match[1]) {
-    const suffix = Number(match[2])
-    return suffix > 0 ? { start: Math.max(size - suffix, 0), end: size - 1 } : 'invalid'
-  }
-  const start = Number(match[1])
-  const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1
-  return start < size && start <= end ? { start, end } : 'invalid'
+function fromReader(request: Request) {
+  const site = request.headers.get('sec-fetch-site')
+  const mode = request.headers.get('sec-fetch-mode')
+  const dest = request.headers.get('sec-fetch-dest')
+  if (!site && !mode && !dest) return true
+  return site === 'same-origin' && mode !== 'navigate' && dest === 'empty'
 }
 
 /**
- * The bytes behind the in-portal document reader. The file sits in private/investor-documents/
- * (traced into this route by next.config), so this signed-in route is the only way to reach it.
+ * The bytes behind the in-portal document reader (/investor/documents/<id>). The API checks the sign-in and that the
+ * document may be opened (published; "View only" files are never given out as downloads) and returns a storage link
+ * valid for 5 minutes. This route fetches the file through it, so the browser never sees the link. Range and
+ * revalidation headers are passed on, so the reader can load in parts and an unchanged file answers 304.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await getInvestorSession())) return new Response('Unauthorised', { status: 401, headers: refused })
+  // Only the reader's own fetch gets the bytes. Opening this address in a tab, a frame or an <embed> would show the
+  // browser's PDF viewer, which has download and print buttons.
+  if (!fromReader(request)) return new Response('This document can only be read in the investor portal.', { status: 403, headers: refused })
+  const session = await getInvestorSession()
+  if (!session) return new Response('Unauthorised', { status: 401, headers: refused })
+  const { id } = await params
+  if (!UUID.test(id)) return new Response('Not found', { status: 404, headers: refused })
 
-  const file = findDocument((await params).id)?.readerFile
-  if (!file) return new Response('Not found', { status: 404, headers: refused })
-
-  const { bytes, tag } = await load(file)
-  const size = bytes.byteLength
-  const headers = { ...cacheable, ETag: tag, 'Accept-Ranges': 'bytes', 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline' }
-
-  if (request.headers.get('If-None-Match')?.split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) {
-    return new Response(null, { status: 304, headers })
+  let url: string
+  try {
+    const { data } = await portalApi<{ url: string }>(`/documents/${id}/file`, { token: session.token, query: { disposition: 'inline' } })
+    if (!/^https?:\/\//.test(data.url)) throw new InvestorApiError(502, 'BAD_GATEWAY', 'Unexpected file link')
+    url = data.url
+  } catch (error) {
+    if (error instanceof InvestorApiError && error.status === 404) return new Response('Not found', { status: 404, headers: refused })
+    if (error instanceof InvestorApiError && (error.status === 401 || error.status === 403)) return new Response('Unauthorised', { status: 401, headers: refused })
+    return new Response('This file is not available right now. Please try again.', { status: 503, headers: refused })
   }
 
-  // A range is only honoured against the version the client already holds.
-  const ifRange = request.headers.get('If-Range')
-  const range = ifRange && ifRange !== tag ? null : parseRange(request.headers.get('Range'), size)
-  if (range === 'invalid') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
-  if (range) {
-    return new Response(bytes.subarray(range.start, range.end + 1), {
-      status: 206,
-      headers: { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) },
-    })
+  const forwarded: Record<string, string> = {}
+  for (const name of ['range', 'if-none-match', 'if-range']) {
+    const value = request.headers.get(name)
+    if (value) forwarded[name] = value
   }
-  return new Response(bytes, { headers: { ...headers, 'Content-Length': String(size) } })
+  let upstream: Response
+  try {
+    upstream = await fetch(url, { headers: forwarded, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60_000) })
+  } catch {
+    return new Response('This file is not available right now. Please try again.', { status: 503, headers: refused })
+  }
+  if (![200, 206, 304, 416].includes(upstream.status)) {
+    await upstream.body?.cancel()
+    return new Response('This file is not available right now. Please try again.', { status: 503, headers: refused })
+  }
+
+  // `no-cache`: kept in this browser's cache, but checked on every visit (session first). `no-transform` keeps
+  // Content-Length, which the reader's progress bar needs.
+  const headers: Record<string, string> = { ...robots, 'Cache-Control': 'private, no-cache, no-transform', 'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream', 'Content-Disposition': 'inline' }
+  for (const name of PASSED_ON) {
+    const value = upstream.headers.get(name)
+    if (value) headers[name] = value
+  }
+  return new Response(upstream.status === 304 ? null : upstream.body, { status: upstream.status, headers })
 }
