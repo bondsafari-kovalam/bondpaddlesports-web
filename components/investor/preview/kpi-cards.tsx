@@ -1,5 +1,5 @@
 import { CalendarDays, CalendarRange, Sun } from 'lucide-react'
-import type { Kpi } from '@/lib/investor/mock/performance'
+import type { Kpi } from '@/lib/investor/performance'
 import { DeltaChip, formatCount, formatRupees } from './preview-ui'
 
 const ICONS = { today: Sun, week: CalendarRange, month: CalendarDays }

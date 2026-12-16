@@ -1,49 +1,28 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-import { findDocument } from '@/lib/investor/content'
-import { CONFIDENTIAL_LINE, PROJECTIONS, PROJECTIONS_NOTE, PROJECTION_YEARS, ROUND_SOURCE } from '@/lib/investor/round-data'
+import { portalApi } from '@/lib/investor/api'
+import { InvestorApiError } from '@/lib/investor/portal'
 import { getInvestorSession } from '@/lib/investor/session'
 
-const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' }
+const refused = { 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Quote every cell; prefix a leading = + @ so spreadsheets never evaluate a cell as a formula.
-const csvCell = (v: string) => `"${(/^[=+@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`
-
-type DocumentFile = { body: BodyInit; type: string; filename: string }
-
-/** Real files live in private/investor-documents/ (traced into this route by next.config), never public/. */
-const privateFile = (name: string, type: string, filename: string) => async (): Promise<DocumentFile> => ({
-  type,
-  filename,
-  body: new Uint8Array(await readFile(path.join(process.cwd(), 'private', 'investor-documents', name))),
-})
-
-/** Built from round-data, or read from private storage, on each request. */
-const GENERATORS: Record<string, () => DocumentFile | Promise<DocumentFile>> = {
-  'round-deck': privateFile('friends-and-family-round-deck.pdf', 'application/pdf', 'Bond_Safari_Friends_and_Family_Round.pdf'),
-  'network-plan': privateFile('hub-and-spoke-network-plan-web.pdf', 'application/pdf', 'Bond_Paddle_Sports_Hub_and_Spoke_Network.pdf'),
-  'pathway-guide': privateFile('paddle-uk-qualification-pathway-2027.pdf', 'application/pdf', 'Paddle_UK_Qualification_Pathway_2027.pdf'),
-  projections: () => ({
-    type: 'text/csv; charset=utf-8',
-    filename: 'bond-safari-projections-fy27-fy33.csv',
-    // BOM so Excel reads ₹ and other UTF-8 characters correctly; minus signs become ASCII so cells stay numeric.
-    body: '﻿' + [
-      ['₹ Cr unless stated', ...PROJECTION_YEARS],
-      ...PROJECTIONS.map((p) => [p.label, ...p.values.map((v) => v.replace('−', '-'))]),
-      [],
-      [PROJECTIONS_NOTE],
-      [`${CONFIDENTIAL_LINE}. Source: ${ROUND_SOURCE}`],
-    ].map((row) => row.map(csvCell).join(',')).join('\r\n'),
-  }),
-}
-
+/**
+ * Downloads a Documents page entry marked "Available". The API checks the sign-in and that the entry may be downloaded
+ * ("View only", "On request" and "Forthcoming" never are), and returns a storage link valid for 5 minutes; the
+ * browser is sent there. Anything else answers 404.
+ */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await getInvestorSession())) return new Response('Unauthorised', { status: 401, headers: privateHeaders })
+  const session = await getInvestorSession()
+  if (!session) return new Response('Unauthorised', { status: 401, headers: refused })
+  const { id } = await params
+  if (!UUID.test(id)) return new Response('Not found', { status: 404, headers: refused })
 
-  const doc = findDocument((await params).id)
-  const generate = doc?.status === 'Download' ? GENERATORS[doc.id] : undefined
-  if (!generate) return new Response('Not found', { status: 404, headers: privateHeaders })
-
-  const { body, type, filename } = await generate()
-  return new Response(body, { headers: { ...privateHeaders, 'Content-Type': type, 'Content-Disposition': `attachment; filename="${filename}"` } })
+  try {
+    const { data } = await portalApi<{ url: string }>(`/documents/${id}/file`, { token: session.token, query: { disposition: 'attachment' } })
+    if (!/^https?:\/\//.test(data.url)) throw new InvestorApiError(502, 'BAD_GATEWAY', 'Unexpected file link')
+    return new Response(null, { status: 303, headers: { ...refused, Location: data.url, 'Referrer-Policy': 'no-referrer' } })
+  } catch (error) {
+    if (error instanceof InvestorApiError && error.status === 404) return new Response('Not found', { status: 404, headers: refused })
+    if (error instanceof InvestorApiError && (error.status === 401 || error.status === 403)) return new Response('Unauthorised', { status: 401, headers: refused })
+    return new Response('This file is not available right now. Please try again.', { status: 503, headers: refused })
+  }
 }

@@ -9,11 +9,6 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  // Investor files are read from disk by the signed-in routes, so ship them with those functions only.
-  outputFileTracingIncludes: {
-    '/investor/**/download': ['./private/investor-documents/**/*'],
-    '/investor/**/file': ['./private/investor-documents/**/*'],
-  },
   images: {
     // Responsive AVIF/WebP via next/image. Unsplash stand-ins are optimised too until Bond photography replaces them.
     formats: ['image/avif', 'image/webp'],
@@ -23,6 +18,10 @@ const nextConfig = {
       { protocol: 'https', hostname: 'images.unsplash.com' },
       // Location and activity photos uploaded through the admin panel (S3).
       { protocol: 'https', hostname: '*.s3.ap-south-1.amazonaws.com' },
+      // Development only: photos uploaded to the local Docker backend's MinIO (bondpaddlesports-backend compose.dev.yaml).
+      ...(process.env.NODE_ENV !== 'production'
+        ? [{ protocol: 'http', hostname: 'localhost', port: '29000', pathname: '/bps-media-dev/**' }]
+        : []),
     ],
     // Development only: on NAT64/DNS64 networks S3 resolves to 64:ff9b::/96 addresses, which the optimizer treats as
     // private and rejects with 400. remotePatterns above still limit which hosts can be fetched. Off in production.

@@ -4,18 +4,20 @@ import { redirect } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, Lock, ShieldCheck } from 'lucide-react'
 import { focusRing } from '@/components/locations/primitives'
 import { BrandMark } from '@/components/site/brand-mark'
-import { getInvestorConfig } from '@/lib/investor/config'
-import { getInvestorSession } from '@/lib/investor/session'
+import { portalApiConfigured } from '@/lib/investor/api'
+import { getInvestorState } from '@/lib/investor/session'
 import { LoginForm } from './login-form'
 
 export const metadata: Metadata = { title: 'Sign in' }
 
 // This page is public: describe the portal, never show round figures here.
-const SAFEGUARDS = ['Encrypted session', 'Signs out after 8 hours', 'Invitation only']
+const SAFEGUARDS = ['Mobile number confirmed by SMS', 'Signs out after 8 hours', 'Invitation only']
 
 export default async function InvestorLoginPage() {
-  if (await getInvestorSession()) redirect('/investor/dashboard')
-  const config = getInvestorConfig()
+  const state = await getInvestorState()
+  if (state.kind === 'signed_in') redirect('/investor/dashboard')
+  if (state.kind === 'needs_phone') redirect('/investor/verify')
+  const configured = portalApiConfigured()
   const isDev = process.env.NODE_ENV !== 'production'
 
   return (
@@ -48,17 +50,17 @@ export default async function InvestorLoginPage() {
             <h1 className="mt-2 font-display text-2xl font-black tracking-tight">Investor Portal</h1>
             <p className="mt-2 text-sm leading-6 text-slate">Secure access to investor information and company updates.</p>
 
-            {!config.ok && (
+            {(!configured || state.kind === 'unavailable') && (
               <div role="alert" className="mt-6 flex gap-3 rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm text-danger">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {isDev ? (
-                  <div><p className="font-bold">Portal not configured (development only message)</p><ul className="mt-1 list-disc pl-4">{config.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul><p className="mt-1">Add these to <code>.env.local</code>, or in Vercel project settings, and restart.</p></div>
+                {isDev && !configured ? (
+                  <div><p className="font-bold">Portal not configured (development only message)</p><p className="mt-1">Set <code>BOND_API_URL</code> and <code>INVESTOR_PORTAL_API_KEY</code> (the same key as the API) in <code>.env.local</code>, and restart.</p></div>
                 ) : <p>Investor sign-in is not available right now. Please try again later.</p>}
               </div>
             )}
 
-            <div className="mt-6"><LoginForm disabled={!config.ok} /></div>
-            <p className="mt-5 border-t border-line pt-4 text-center text-xs leading-5 text-slate">Need access? Contact your Bond Paddle Sports representative.</p>
+            <div className="mt-6"><LoginForm disabled={!configured} /></div>
+            <p className="mt-5 border-t border-line pt-4 text-center text-xs leading-5 text-slate">Use the user ID and password you were given. Need access? Contact your Bond Paddle Sports representative.</p>
           </div>
           <p className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] font-semibold text-white/70 lg:hidden">
             <ShieldCheck className="size-3.5 text-teal-pale" aria-hidden />

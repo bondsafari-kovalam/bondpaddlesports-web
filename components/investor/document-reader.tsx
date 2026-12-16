@@ -28,7 +28,7 @@ const toolButton = `flex size-10 shrink-0 items-center justify-center rounded-fu
  * canvases, so no document URL is embedded in the page and there is no browser PDF toolbar.
  * ProtectedContent adds the watermark and copy deterrents used on the other view-only documents.
  */
-export function DocumentReader({ src, title }: { src: string; title: string }) {
+export function DocumentReader({ src, title, viewer }: { src: string; title: string; viewer?: string }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -166,7 +166,7 @@ export function DocumentReader({ src, title }: { src: string; title: string }) {
 
   return (
     <div ref={rootRef} className={full ? 'fixed inset-0 z-50 bg-mist' : 'overflow-hidden rounded-2xl border border-line'}>
-      <ProtectedContent>
+      <ProtectedContent viewer={viewer}>
         <div role="toolbar" aria-label="Document controls" className="flex h-14 items-center justify-between gap-1 border-b border-line bg-paper-bright px-1.5 sm:px-3">
           <div className="flex items-center gap-0.5">
             <button type="button" onClick={() => goTo(current - 1)} disabled={!ready || current <= 1} aria-label="Previous page" className={toolButton}><ChevronLeft className="size-5" aria-hidden /></button>
