@@ -245,3 +245,56 @@
     font-family: var(--font-space-grotesk), sans-serif;
   }
 }
+
+/* Course filter dropdowns. Every browser gets a light, readable list (color-scheme: light on the
+   select); browsers with customizable selects (Chrome/Edge 135+) also get a styled card. */
+@supports (appearance: base-select) {
+  .filter-select,
+  .filter-select::picker(select) {
+    appearance: base-select;
+  }
+  .filter-select {
+    border: 0;
+    padding: 0 1.5rem 0 0;
+    background: transparent;
+  }
+  .filter-select::picker-icon {
+    display: none; /* the label draws its own chevron */
+  }
+  .filter-select::picker(select) {
+    margin-top: 0.75rem;
+    min-width: 14rem;
+    max-height: 20rem;
+    padding: 0.375rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 18px 40px color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+  .filter-select option {
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.625rem;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .filter-select option:hover,
+  .filter-select option:focus-visible {
+    background: var(--color-paper-bright);
+    outline: none;
+  }
+  .filter-select option:checked {
+    background: color-mix(in srgb, var(--color-teal) 10%, transparent);
+    color: var(--color-teal);
+  }
+  .filter-select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--color-teal);
+  }
+  .filter-select option:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ChevronLeft, ChevronRight, Compass, GraduationCap, ImageOff, LayoutGrid, MapPin, Mountain, Users, Waves, X, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CloudOff, Compass, GraduationCap, ImageOff, LayoutGrid, MapPin, Mountain, RotateCw, Users, Waves, X, type LucideIcon } from 'lucide-react'
 import { focusRing } from '@/components/locations/primitives'
 import { Ripples } from '@/components/membership/membership-sections'
-import { GALLERY_CATEGORIES, GALLERY_ITEMS, LAYOUT_PREVIEW_ITEMS, type GalleryCategoryId, type GalleryItem } from '@/lib/gallery'
+import { GALLERY_CATEGORIES, LAYOUT_PREVIEW_ITEMS, type GalleryCategoryId, type GalleryItem } from '@/lib/gallery'
 import { locations } from '@/lib/locations'
 
 const icons: Record<GalleryCategoryId, LucideIcon> = { kayaking: Waves, canoeing: Mountain, sup: Compass, locations: MapPin, academy: GraduationCap, groups: Users }
@@ -90,6 +90,7 @@ function Lightbox({ items, index, onIndex, onClose }: { items: GalleryItem[]; in
         <div className="flex items-start justify-between gap-4 text-white">
           <div>
             <p className="font-display text-lg font-bold">{item.caption}</p>
+            {item.description && <p className="mt-1 max-w-2xl text-sm leading-6 text-white/80">{item.description}</p>}
             <p className="mt-1 text-xs text-white/60">{[categoryLabel(item.category), location?.name, item.dateLabel].filter(Boolean).join(' · ')}{!item.src && ' · Layout preview'}</p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -102,13 +103,50 @@ function Lightbox({ items, index, onIndex, onClose }: { items: GalleryItem[]; in
   )
 }
 
-export function Gallery() {
+/** Shown when the photos could not be loaded from the API (not the same as "no photos yet"). */
+export function GalleryUnavailable() {
+  return (
+    <div className="grid gap-8 rounded-3xl border border-line bg-paper-bright p-8 sm:p-12 md:grid-cols-[auto_1fr] md:items-center" role="status">
+      <span className="flex size-16 items-center justify-center rounded-full bg-mist"><CloudOff className="size-7 text-teal-strong" strokeWidth={1.4} aria-hidden /></span>
+      <div>
+        <h3 className="font-display text-3xl font-black tracking-tight">We couldn’t load the photos just now.</h3>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-slate">Please try again in a moment. The rest of this page, including the feedback form, still works.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button type="button" onClick={() => window.location.reload()} className={`inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white transition hover:bg-ink-soft ${focusRing}`}><RotateCw className="size-4" aria-hidden />Try again</button>
+          <a href="#feedback" className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/20 px-5 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Share your experience</a>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Loading state while the server fetches the photos (streamed in with Suspense). */
+export function GallerySkeleton() {
+  const heights = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[4/3]', 'aspect-[3/4]', 'aspect-[16/9]', 'aspect-[4/3]']
+  return (
+    <div aria-busy="true" aria-label="Loading photos">
+      <div className="flex gap-2" aria-hidden>
+        {[96, 120, 104, 88].map((width) => <span key={width} className="h-11 rounded-full bg-mist" style={{ width }} />)}
+      </div>
+      <ul className="mt-10 columns-2 gap-3 sm:gap-4 lg:columns-3" aria-hidden>
+        {heights.map((aspect, i) => (
+          <li key={i} className={`relative mb-3 break-inside-avoid overflow-hidden rounded-2xl bg-mist sm:mb-4 sm:rounded-3xl ${aspect}`}>
+            <span className="absolute inset-0 bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,var(--color-paper-bright)_85%,transparent),transparent)] motion-safe:animate-[gallery-shimmer_1.6s_ease-in-out_infinite]" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Published photos from the API, in the order set in Admin → Gallery. */
+export function Gallery({ items }: { items: GalleryItem[] }) {
   const [preview, setPreview] = useState(false)
   const [filter, setFilter] = useState<'all' | GalleryCategoryId>('all')
   const [open, setOpen] = useState<number | null>(null)
   const triggerRef = useRef<HTMLElement | null>(null)
 
-  const source = GALLERY_ITEMS.length ? GALLERY_ITEMS : preview ? LAYOUT_PREVIEW_ITEMS : []
+  const source = items.length ? items : preview ? LAYOUT_PREVIEW_ITEMS : []
   // Only categories with content get a filter tab.
   const categories = GALLERY_CATEGORIES.filter((c) => source.some((item) => item.category === c.id))
   const shown = filter === 'all' ? source : source.filter((item) => item.category === filter)
@@ -136,7 +174,7 @@ export function Gallery() {
 
   return (
     <div>
-      {preview && !GALLERY_ITEMS.length && (
+      {preview && !items.length && (
         <p className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sand-soft px-4 py-3 text-xs font-semibold text-sand-ink" role="status">
           Layout preview: these tiles show how the gallery will look. They are not photographs.
           <button type="button" onClick={() => { setPreview(false); setFilter('all') }} className={`min-h-9 rounded-full bg-ink px-3 text-white ${focusRing}`}>Hide preview</button>
