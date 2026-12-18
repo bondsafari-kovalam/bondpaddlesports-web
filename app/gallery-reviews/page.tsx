@@ -14,6 +14,10 @@ import { NotifyMeProvider } from '@/components/locations/notify-me'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
 
+// Gallery photos come from the API. Uploaded photos have presigned URLs valid about an hour, so the page is
+// regenerated at most a minute after a change in Admin → Gallery and long before a URL expires.
+export const revalidate = 60
+
 const description = 'Explore paddling photographs, Kerala waterways, and genuine guest feedback from Bond Safari Paddle Sports.'
 
 export const metadata: Metadata = {

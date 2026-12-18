@@ -172,6 +172,21 @@ export type NotifyMeBody = {
   website?: string
 }
 
+/** POST /enquiries/feedback. Mirrors the API's strict body: blank optional fields are left out, not sent empty. */
+export type FeedbackBody = {
+  name?: string
+  /** Only when the visitor wants a reply. */
+  email?: string
+  /** The activity or location the feedback is about (max 150). */
+  experience?: string
+  /** Whole stars, 1 to 5. */
+  rating?: number
+  /** 1 to 5,000 characters. */
+  message: string
+  consent: true
+  website?: string
+}
+
 /** Every enquiry endpoint answers 201 with this. */
 export type ApiEnquiryReceipt = { received: true; reference: string }
 

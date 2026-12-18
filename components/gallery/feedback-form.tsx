@@ -2,17 +2,30 @@
 
 import { useState } from 'react'
 import { Star } from 'lucide-react'
-import { CheckboxField, SelectField, ServiceForm, TextAreaField, TextField, isEmail } from '@/components/academy/form-kit'
+import { CheckboxField, SelectField, ServiceForm, SpamTrap, TextAreaField, TextField, isEmail } from '@/components/academy/form-kit'
 import { activities } from '@/lib/activities'
 import { locations } from '@/lib/locations'
+import { enquiryService } from '@/services/enquiry.service'
+
+/** The API's limits for POST /enquiries/feedback (it validates again; these only give earlier, clearer messages). */
+const LIMITS = { name: 120, experience: 150, message: 5000 } as const
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
 
 /**
- * Feedback goes to the team, not straight onto the site. Integration still required: a server
- * route that validates and stores feedback (shared Bond `POST /enquiries`, kind "feedback") and a
- * moderation step before anything is published as a public review.
+ * Feedback goes to the team (Admin → Enquiries, type "Feedback"), not straight onto the site: nothing here is
+ * published as a public review.
  */
-async function submitFeedback(_payload: Record<string, unknown>) {
-  return { ok: false as const, reason: 'not-connected' as const, message: 'Feedback submission is not connected yet.' }
+function submitFeedback(data: FormData, rating: number) {
+  return enquiryService.feedback({
+    name: text(data, 'name') || undefined,
+    email: text(data, 'email') || undefined,
+    experience: text(data, 'experience') || undefined,
+    rating: rating >= 1 && rating <= 5 ? rating : undefined,
+    message: text(data, 'message'),
+    consent: true,
+    website: text(data, 'website') || undefined,
+  })
 }
 
 const experienceOptions = [
@@ -30,18 +43,22 @@ export function FeedbackForm() {
       savedMessage="Thank you — your feedback has been received by the Bond Safari team."
       validate={(data) => {
         const e: Record<string, string> = {}
-        const email = String(data.get('email') ?? '').trim()
+        const email = text(data, 'email')
+        const message = text(data, 'message')
+        if (text(data, 'name').length > LIMITS.name) e.name = `Keep your name under ${LIMITS.name} characters.`
         if (email && !isEmail(email)) e.email = 'Enter a valid email address, or leave it blank.'
-        if (String(data.get('message') ?? '').trim().length < 10) e.message = 'Tell us a little more (at least 10 characters).'
+        if (message.length < 10) e.message = 'Tell us a little more (at least 10 characters).'
+        else if (message.length > LIMITS.message) e.message = `Keep your feedback under ${LIMITS.message.toLocaleString('en-IN')} characters.`
         if (!data.get('consent')) e.consent = 'Please confirm we may use your feedback as described.'
         return e
       }}
-      submit={(data) => submitFeedback({ ...Object.fromEntries(data.entries()), rating: rating || undefined })}
+      submit={(data) => submitFeedback(data, rating)}
     >
       {(errors) => (
         <>
+          <SpamTrap />
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Name" name="name" autoComplete="name" optional />
+            <TextField label="Name" name="name" autoComplete="name" optional error={errors.name} />
             <TextField label="Email" name="email" type="email" autoComplete="email" optional hint="Only if you’d like a reply." error={errors.email} />
           </div>
           <SelectField label="Activity or location" name="experience" options={experienceOptions} optional />

@@ -1,7 +1,7 @@
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import type { ServiceResult } from '@/lib/academy-service'
-import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, NotifyMeBody } from '@/types/academy'
+import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, FeedbackBody, NotifyMeBody } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
 
 /**
@@ -32,7 +32,7 @@ function hash(input: string) {
 
 /** What the visitor should read for each failure. The API's own codes are logged, never shown. */
 function failureMessage(error: unknown) {
-  if (!(error instanceof ApiError) || error.status === undefined) return 'We couldn’t reach the Academy just now. Check your connection and try again.'
+  if (!(error instanceof ApiError) || error.status === undefined) return 'We couldn’t reach Bond Safari just now. Check your connection and try again.'
   if (error.status === 429) return 'Too many messages have been sent from this connection. Please wait a minute and try again.'
   if (error.status === 400 || error.status === 422) return 'Some details weren’t accepted. Please check the form and try again.'
   if (error.status === 503) return 'The service is busy right now. Please try again in a moment.'
@@ -61,4 +61,5 @@ export const enquiryService = {
   academyCareers: (body: AcademyCareersBody) => postEnquiry(endpoints.enquiries.academyCareers(), compact(body)),
   academySchools: (body: AcademySchoolsBody) => postEnquiry(endpoints.enquiries.academySchools(), compact(body)),
   notifyMe: (body: NotifyMeBody) => postEnquiry(endpoints.enquiries.notifyMe(), compact(body)),
+  feedback: (body: FeedbackBody) => postEnquiry(endpoints.enquiries.feedback(), compact(body)),
 }

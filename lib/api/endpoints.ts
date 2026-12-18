@@ -55,11 +55,17 @@ export const endpoints = {
     qualificationLevels: () => '/academy/qualification-levels',
     waterEnvironments: () => '/academy/water-environments',
   },
+  /** Published gallery photos for the Gallery & Reviews page (managed in Admin → Gallery). */
+  gallery: {
+    list: () => '/gallery',
+  },
   /** Anonymous form submissions; each answers 201 `{ received, reference }`. */
   enquiries: {
     academy: () => '/enquiries/academy',
     academyCareers: () => '/enquiries/academy-careers',
     academySchools: () => '/enquiries/academy-schools',
     notifyMe: () => '/enquiries/notify-me',
+    /** Gallery & reviews page feedback; goes to Admin → Enquiries as "Feedback", never published automatically. */
+    feedback: () => '/enquiries/feedback',
   },
 } as const

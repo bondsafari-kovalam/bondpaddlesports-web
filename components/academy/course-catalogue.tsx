@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { CourseCard } from '@/components/academy/course-card'
 import { focusRing } from '@/components/locations/primitives'
 import { CAMPUSES, COURSE_STATUS_LABELS, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
@@ -64,16 +64,18 @@ function Selects({ filters, setFilters, catalogue, matchers }: { filters: Filter
     <>
       {facetOptions(catalogue).map(({ key, label, options }) => {
         const pool = catalogue.courses.filter((course) => matches(course, filters, matchers, key))
+        const selected = !!filters[key]
         return (
-          <label key={key} className="rounded-2xl border border-line bg-paper-bright px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate focus-within:ring-2 focus-within:ring-teal">
-            {label}
-            <select value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} className="mt-2 block min-h-6 w-full bg-transparent text-sm font-semibold normal-case tracking-normal text-ink outline-none">
+          <label key={key} className={`relative block min-w-0 cursor-pointer rounded-2xl border px-4 pb-2.5 pt-3 transition-colors focus-within:ring-2 focus-within:ring-teal ${selected ? 'border-teal bg-teal/5' : 'border-line bg-paper-bright hover:border-ink/25'}`}>
+            <span className={`block truncate text-xs font-bold uppercase tracking-wider ${selected ? 'text-teal' : 'text-slate'}`}>{label}</span>
+            <select value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} className="filter-select mt-1 block min-h-6 w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-sm font-semibold text-ink outline-none [color-scheme:light]">
               <option value="">Any</option>
               {options.map((option) => {
                 const count = pool.filter((course) => matchers[key](course, option.value)).length
                 return <option key={option.value} value={option.value} disabled={count === 0 && filters[key] !== option.value}>{option.label} ({count})</option>
               })}
             </select>
+            <ChevronDown className={`pointer-events-none absolute bottom-3.5 right-4 size-4 ${selected ? 'text-teal' : 'text-slate'}`} aria-hidden />
           </label>
         )
       })}
@@ -83,10 +85,10 @@ function Selects({ filters, setFilters, catalogue, matchers }: { filters: Filter
 
 export function CourseSearch({ value, onChange, tone = 'light' }: { value: string; onChange: (v: string) => void; tone?: 'light' | 'dark' }) {
   return (
-    <div className="relative">
+    <div className="relative h-full">
       <label htmlFor={`course-search-${tone}`} className="sr-only">Search courses</label>
       <Search className={`pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 ${tone === 'dark' ? 'text-white/60' : 'text-slate'}`} aria-hidden />
-      <input id={`course-search-${tone}`} type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder="Search courses, e.g. SUP" className={`min-h-12 w-full rounded-2xl py-4 pl-11 pr-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal ${tone === 'dark' ? 'border border-white/25 bg-white/10 text-white placeholder:text-white/55' : 'border border-line bg-paper-bright text-ink placeholder:text-slate'}`} />
+      <input id={`course-search-${tone}`} type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder="Search courses, e.g. SUP" className={`h-full min-h-12 w-full rounded-2xl py-4 pl-11 pr-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal ${tone === 'dark' ? 'border border-white/25 bg-white/10 text-white placeholder:text-white/55' : 'border border-line bg-paper-bright text-ink placeholder:text-slate'}`} />
     </div>
   )
 }
@@ -131,7 +133,7 @@ export function CourseCatalogue({ courses, categories, sessions }: Catalogue) {
             <div className="flex-1"><CourseSearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} /></div>
             <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={`flex min-h-12 shrink-0 items-center gap-2 rounded-2xl bg-ink px-4 text-sm font-bold text-white ${focusRing}`}><SlidersHorizontal className="size-4" aria-hidden /> Filters{active.filter((k) => k !== 'query').length > 0 && <span className="rounded-full bg-sand px-1.5 text-xs text-ink">{active.filter((k) => k !== 'query').length}</span>}</button>
           </div>
-          <div className="hidden gap-3 lg:grid lg:grid-cols-[1.4fr_repeat(5,1fr)]">
+          <div className="hidden gap-3 lg:grid lg:grid-cols-4">
             <CourseSearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} />
             <Selects filters={filters} setFilters={setFilters} catalogue={catalogue} matchers={matchers} />
           </div>
