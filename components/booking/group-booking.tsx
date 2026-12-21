@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, Loader2, MapPin, Phone, Plus, RotateCcw, Users, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, Loader2, MapPin, Phone, Plus, RotateCcw, Users } from 'lucide-react'
 import { Stepper, openPicker } from '@/components/booking/stepper'
 import { DemoBanner, TextField } from '@/components/academy/form-kit'
 import { focusRing } from '@/components/locations/primitives'
 import { EMPTY_ATTRIBUTION, attributionNote, captureAttribution, readAttribution } from '@/lib/attribution'
 import { dayStateAt, useBookingCatalogue, useLiveQuotes, useLiveSessions, useLocationCalendar, type DayStates } from '@/components/booking/use-live-booking'
-import { sumQuotes, type LineQuote, type LiveTotal } from '@/lib/booking-status'
+import { hasPaymentChoice, payNowMinor, sumQuotes, type LineQuote, type LiveTotal } from '@/lib/booking-status'
 import { BOOKING_ENGINE_CONNECTED, getAvailability, liveAvailability, type Session } from '@/lib/booking'
 import { clearSubmission, idempotencyKeyFor } from '@/lib/booking-token'
 import { trackBookingEvent } from '@/lib/booking-analytics'
@@ -37,9 +37,10 @@ import { CONTACT, ROUTES } from '@/lib/site'
 import { cn } from '@/lib/utils'
 import type { BookingLocation } from '@/services/booking-search.service'
 import type { CalendarDayState } from '@/types/availability'
+import type { PaymentOption } from '@/types/booking'
 
 // Versioned so a change to the draft shape never restores an incompatible object.
-const STORAGE_KEY = 'bond-booking-draft-v3'
+const STORAGE_KEY = 'bond-booking-draft-v4'
 const DATE_CHIPS = 9
 
 const toISO = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -62,7 +63,7 @@ const initialDraft = (locationSlug: string): BookingDraft => ({
   people: 1,
   picks: [],
   lead: { name: '', phone: '', email: '' },
-  acceptedTerms: false,
+  paymentOption: 'deposit',
 })
 
 type Action =
@@ -75,7 +76,7 @@ type Action =
   | { type: 'pick-people'; slug: string; people: number }
   | { type: 'pick-session'; slug: string; sessionId: string }
   | { type: 'lead'; patch: Partial<LeadBooker> }
-  | { type: 'terms'; accepted: boolean }
+  | { type: 'payment-option'; option: PaymentOption }
 
 function reducer(draft: BookingDraft, action: Action): BookingDraft {
   const updatePick = (slug: string, patch: Partial<BookingDraft['picks'][number]>) => draft.picks.map((pick) => (pick.slug === slug ? { ...pick, ...patch } : pick))
@@ -99,7 +100,7 @@ function reducer(draft: BookingDraft, action: Action): BookingDraft {
     case 'pick-people': return { ...draft, picks: updatePick(action.slug, { people: action.people }) }
     case 'pick-session': return { ...draft, picks: updatePick(action.slug, { sessionId: action.sessionId }) }
     case 'lead': return { ...draft, lead: { ...draft.lead, ...action.patch } }
-    case 'terms': return { ...draft, acceptedTerms: action.accepted }
+    case 'payment-option': return { ...draft, paymentOption: action.option }
   }
 }
 
@@ -115,7 +116,8 @@ function readStored(locations: BookingLocation[]): { draft: BookingDraft; step: 
     if (!draft || !location || !Number.isInteger(draft.people) || !Array.isArray(draft.picks) || !draft.picks.every((pick) => typeof pick?.slug === 'string' && Number.isInteger(pick.people))) return null
     const picks = draft.picks.filter((pick) => location.activities.some((option) => option.slug === pick.slug))
     const step = Math.min(Math.max(Number(parsed.step) || 0, 0), BOOKING_STEPS.length - 1)
-    return { draft: { ...initialDraft(draft.locationSlug), ...draft, picks }, step: picks.length === draft.picks.length ? step : Math.min(step, 1) }
+    const paymentOption: PaymentOption = draft.paymentOption === 'full' ? 'full' : 'deposit'
+    return { draft: { ...initialDraft(draft.locationSlug), ...draft, picks, paymentOption }, step }
   } catch {
     return null
   }
@@ -137,9 +139,9 @@ function draftFromStart(start: BookingStart, locations: BookingLocation[]): { dr
 }
 
 /**
- * The single booking flow for one person or a whole group: pick a date and group size, add
- * activities and how many join each, choose times, then leave contact details. Starter cards
- * elsewhere on the site link here with their choices.
+ * The single booking flow for one person or a whole group, on two pages: first the guest's details (contact,
+ * location, date, group size), then activities with a time under each and one Confirm that books and opens
+ * payment. Starter cards elsewhere on the site link here with their choices.
  */
 export function GroupBooking({ start }: { start?: BookingStart }) {
   const catalogue = useBookingCatalogue()
@@ -217,13 +219,17 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
   // Which days have sessions at this location (GET /availability/calendar): the date chips and the chosen date.
   const chipDates = useMemo(() => (today ? Array.from({ length: DATE_CHIPS }, (_, i) => addDays(today, i)) : []), [today])
   const calendarDates = useMemo(() => [...chipDates, draft.date], [chipDates, draft.date])
-  const calendar = useLocationCalendar(location?.slug, calendarDates, today, live && hydrated && step === 'when')
+  const calendar = useLocationCalendar(location?.slug, calendarDates, today, live && hydrated && step === 'details')
   const errors: BookingErrors = showErrors ? validateStep(step, draft, context) : {}
   const isDemo = availability.source === 'demo'
   // Live sessions belong to one activity each; demo times are shared.
   const sessionsFor = (slug: string) => (live ? availability.sessions.filter((session) => session.activitySlug === slug) : availability.sessions)
   const lineQuotes = useLiveQuotes(live ? draft.picks : NO_PICKS)
   const liveTotal = live ? sumQuotes(quote.lines.map(({ pick }) => pick.slug), lineQuotes) : null
+  const payingInFull = !liveTotal || !hasPaymentChoice(liveTotal) || draft.paymentOption === 'full'
+  const payNow = liveTotal ? payNowMinor(liveTotal, draft.paymentOption) : null
+  /** A time that has room for `people` and allows that party size. */
+  const fits = (session: Session, people: number) => session.seatsRemaining >= people && (session.minPerBooking === undefined || people >= session.minPerBooking) && (session.maxPerBooking === undefined || people <= session.maxPerBooking)
   const contactHref = whatsappHref(attributionNote(attribution)) ?? (CONTACT.phone ? `tel:${CONTACT.phone.replace(/\s/g, '')}` : ROUTES.contact)
 
   useEffect(() => {
@@ -276,9 +282,17 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
     setNotice([droppedNote, `${longDate(date)} has no times open online at ${next.name}, so choose another date.`].filter(Boolean).join(' '))
   }
 
+  /** Adds an activity for everyone it can take; when exactly one time fits, it is chosen too, so the guest only confirms. */
+  function addActivity(option: GroupActivityOption) {
+    const people = pickLimits(option, draft.people).max
+    dispatch({ type: 'add', slug: option.slug, people })
+    const fitting = live ? sessionsFor(option.slug).filter((session) => fits(session, people)) : []
+    if (fitting.length === 1) dispatch({ type: 'pick-session', slug: option.slug, sessionId: fitting[0].id })
+  }
+
   async function submit() {
     if (inFlight.current) return
-    const found = validateStep('details', draft, context)
+    const found = validateStep('book', draft, context)
     if (Object.keys(found).length) return showFirstError(found)
     inFlight.current = true
     setSubmitState('sending')
@@ -354,14 +368,19 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
         </div>
       ) : (
         <div key={step} className="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none">
-          {step !== 'when' && <TripCard date={draft.date} people={draft.people} locationName={location.name} onChange={() => goTo(0)} />}
+          {step === 'book' && <TripCard date={draft.date} people={draft.people} locationName={location.name} onChange={() => goTo(0)} />}
 
-          <h2 id="booking-step-heading" ref={headingRef} tabIndex={-1} className={cn('font-display text-3xl font-bold outline-none sm:text-4xl', step !== 'when' && 'mt-8')}>{STEP_TITLES[step].title}</h2>
+          <h2 id="booking-step-heading" ref={headingRef} tabIndex={-1} className={cn('font-display text-3xl font-bold outline-none sm:text-4xl', step === 'book' && 'mt-8')}>{STEP_TITLES[step].title}</h2>
           {STEP_TITLES[step].intro && <p className="mt-2 text-sm leading-6 text-slate-strong">{STEP_TITLES[step].intro}</p>}
 
           <div className="mt-6">
-            {step === 'when' && (
+            {step === 'details' && (
               <div className="grid gap-6">
+                <div className="grid gap-5">
+                  <TextField label="Your name" placeholder="Full name" autoComplete="name" maxLength={80} value={draft.lead.name} onChange={(event) => dispatch({ type: 'lead', patch: { name: event.target.value } })} error={errors['lead-name']} />
+                  <TextField label="WhatsApp number" type="tel" placeholder="+91 98765 43210" autoComplete="tel" value={draft.lead.phone} onChange={(event) => dispatch({ type: 'lead', patch: { phone: event.target.value } })} error={errors['lead-phone']} hint={live ? 'Indian numbers work without +91; others need their country code.' : 'We confirm your times and send the booking here.'} />
+                  <TextField label="Email" optional={!live} type="email" placeholder="you@example.com" autoComplete="email" value={draft.lead.email} onChange={(event) => dispatch({ type: 'lead', patch: { email: event.target.value } })} error={errors['lead-email']} />
+                </div>
                 {draft.picks.length > 0 && (
                   <ul className="flex flex-wrap gap-2">
                     {quote.lines.map(({ option }) => <li key={option.slug} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink"><Check className="size-4 text-teal" aria-hidden />{option.name} added</li>)}
@@ -399,68 +418,50 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
               </div>
             )}
 
-            {step === 'activities' && (
-              <div className="grid gap-3" aria-invalid={!!errors.activities}>
-                {options.map((option) => {
-                  const pick = draft.picks.find((item) => item.slug === option.slug)
-                  return (
-                    <ActivityRow
-                      key={option.slug}
-                      option={option}
-                      groupSize={draft.people}
-                      joining={pick?.people}
-                      error={errors[pickField(option.slug, 'people')]}
-                      onAdd={() => dispatch({ type: 'add', slug: option.slug, people: pickLimits(option, draft.people).max })}
-                      onRemove={() => dispatch({ type: 'remove', slug: option.slug })}
-                      onJoining={(people) => dispatch({ type: 'pick-people', slug: option.slug, people })}
-                    />
-                  )
-                })}
-                {errors.activities && <ErrorText>{errors.activities}</ErrorText>}
-                <p className="text-xs leading-5 text-slate">{options.some((option) => option.minimumAge) ? 'Everyone joining an activity must meet the minimum age shown for it.' : 'Minimum ages for each activity are confirmed by the Bond team before your session.'}</p>
-              </div>
-            )}
-
-            {step === 'times' && (
-              <div className="grid gap-4">
-                {quote.lines.map(({ pick, option }) => (
-                  <TimeCard
-                    key={pick.slug}
-                    name={option.name}
-                    people={pick.people}
-                    sessions={sessionsFor(pick.slug)}
-                    loadState={live ? liveSessions.status : 'ready'}
-                    onRetry={liveSessions.reload}
-                    selected={pick.sessionId}
-                    isDemo={isDemo}
-                    error={errors[pickField(pick.slug, 'session')]}
-                    onSelect={(sessionId) => dispatch({ type: 'pick-session', slug: pick.slug, sessionId: sessionId === pick.sessionId ? '' : sessionId })}
-                    onRemove={() => dispatch({ type: 'remove', slug: pick.slug })}
-                  />
-                ))}
-                {quote.lines.length === 0 && (
-                  <p className="rounded-3xl border border-dashed border-line p-6 text-sm text-slate-strong">No activities yet. <button type="button" onClick={() => goTo(1)} className="font-semibold text-teal hover:underline">Add an activity</button></p>
-                )}
-                {live ? <LiveSummary quote={quote} date={draft.date} sessions={availability.sessions} quotes={lineQuotes} total={liveTotal} /> : <BookingSummary quote={quote} date={draft.date} sessions={availability.sessions} taxRate={availability.taxRate} isDemo={isDemo} />}
-              </div>
-            )}
-
-            {step === 'details' && (
+            {step === 'book' && (
               <div className="grid gap-5">
-                <TextField label="Your name" placeholder="Full name" autoComplete="name" maxLength={80} value={draft.lead.name} onChange={(event) => dispatch({ type: 'lead', patch: { name: event.target.value } })} error={errors['lead-name']} />
-                <TextField label="WhatsApp number" type="tel" placeholder="+91 98765 43210" autoComplete="tel" value={draft.lead.phone} onChange={(event) => dispatch({ type: 'lead', patch: { phone: event.target.value } })} error={errors['lead-phone']} hint={live ? 'Indian numbers work without +91; others need their country code.' : 'We confirm your times and send the booking here.'} />
-                <TextField label="Email" optional={!live} type="email" placeholder="you@example.com" autoComplete="email" value={draft.lead.email} onChange={(event) => dispatch({ type: 'lead', patch: { email: event.target.value } })} error={errors['lead-email']} />
-                <div>
-                  <label className="flex min-h-11 gap-3 text-sm leading-5 text-ink">
-                    <input type="checkbox" checked={draft.acceptedTerms} onChange={(event) => dispatch({ type: 'terms', accepted: event.target.checked })} className="mt-0.5 size-5 shrink-0 accent-ink" aria-invalid={!!errors.terms} />
-                    <span>{draft.people > 1 ? 'I’m booking for my whole group and accept the booking terms, waivers and cancellation policy on their behalf.' : 'I accept the booking terms, waiver and cancellation policy.'}</span>
-                  </label>
-                  {errors.terms && <p className="ml-8"><ErrorText>{errors.terms}</ErrorText></p>}
+                <div className="grid gap-3" aria-invalid={!!errors.activities}>
+                  {options.map((option) => {
+                    const pick = draft.picks.find((item) => item.slug === option.slug)
+                    return (
+                      <ActivityRow
+                        key={option.slug}
+                        option={option}
+                        groupSize={draft.people}
+                        joining={pick?.people}
+                        error={errors[pickField(option.slug, 'people')]}
+                        onAdd={() => addActivity(option)}
+                        onRemove={() => dispatch({ type: 'remove', slug: option.slug })}
+                        onJoining={(people) => dispatch({ type: 'pick-people', slug: option.slug, people })}
+                      >
+                        {pick && (
+                          <TimeChoices
+                            name={option.name}
+                            people={pick.people}
+                            sessions={sessionsFor(option.slug)}
+                            fits={fits}
+                            loadState={live ? liveSessions.status : 'ready'}
+                            onRetry={liveSessions.reload}
+                            selected={pick.sessionId}
+                            isDemo={isDemo}
+                            error={errors[pickField(option.slug, 'session')]}
+                            onSelect={(sessionId) => dispatch({ type: 'pick-session', slug: option.slug, sessionId: sessionId === pick.sessionId ? '' : sessionId })}
+                          />
+                        )}
+                      </ActivityRow>
+                    )
+                  })}
+                  {errors.activities && <ErrorText>{errors.activities}</ErrorText>}
+                  <p className="text-xs leading-5 text-slate">{options.some((option) => option.minimumAge) ? 'Everyone joining an activity must meet the minimum age shown for it.' : 'Minimum ages for each activity are confirmed by the Bond team before your session.'}</p>
                 </div>
-                {live ? <LiveSummary quote={quote} date={draft.date} sessions={availability.sessions} quotes={lineQuotes} total={liveTotal} /> : <BookingSummary quote={quote} date={draft.date} sessions={availability.sessions} taxRate={availability.taxRate} isDemo={isDemo} />}
-                {live && liveTotal && (
-                  <p className="flex gap-3 rounded-2xl bg-mist p-4 text-sm leading-6 text-slate-strong"><Info className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden /><span>Confirm holds your places for {liveTotal.holdMinutes} minutes while you pay the {liveTotal.depositMinor === liveTotal.totalMinor ? 'full amount' : 'deposit'} of <strong className="text-ink">{formatMinor(liveTotal.depositMinor, liveTotal.currency)}</strong> securely with Razorpay.</span></p>
+                {live ? <LiveSummary quote={quote} date={draft.date} sessions={availability.sessions} quotes={lineQuotes} total={liveTotal} paymentOption={draft.paymentOption} /> : <BookingSummary quote={quote} date={draft.date} sessions={availability.sessions} taxRate={availability.taxRate} isDemo={isDemo} />}
+                {live && liveTotal && hasPaymentChoice(liveTotal) && (
+                  <PaymentChoice total={liveTotal} value={draft.paymentOption} onChange={(option) => dispatch({ type: 'payment-option', option })} />
                 )}
+                {live && liveTotal && payNow && (
+                  <p className="flex gap-3 rounded-2xl bg-mist p-4 text-sm leading-6 text-slate-strong"><Info className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden /><span>Confirm holds your places for {liveTotal.holdMinutes} minutes while you pay the {payingInFull ? 'full amount' : 'deposit'} of <strong className="text-ink">{formatMinor(payNow, liveTotal.currency)}</strong> securely with Razorpay.</span></p>
+                )}
+                <p className="text-xs leading-5 text-slate">{draft.people > 1 ? 'By confirming, you book for your whole group and accept the booking terms, waivers and cancellation policy on their behalf.' : 'By confirming, you accept the booking terms, waiver and cancellation policy.'}</p>
                 {submitState === 'not-connected' && (
                   <p role="status" className="flex gap-3 rounded-2xl bg-mist p-4 text-sm leading-6 text-slate-strong"><Info className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden /><span><strong className="text-ink">Demo preview: no booking was created and no payment was taken.</strong> Once the booking engine is connected, this creates one booking for your group with all {quote.lines.length === 1 ? 'its activity' : `${quote.lines.length} activities`}, and we confirm the times on WhatsApp.</span></p>
                 )}
@@ -483,7 +484,7 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
           {live ? (
             <>
               <p className="truncate font-display text-xl font-bold leading-tight sm:text-2xl">{quote.lines.length === 0 ? formatPrice(0) : liveTotal ? formatMinor(liveTotal.totalMinor, liveTotal.currency) : 'Choose times'}</p>
-              <p className="truncate text-xs text-teal-strong">{peopleCount(draft.people)} · {quote.lines.length} {quote.lines.length === 1 ? 'activity' : 'activities'}{liveTotal && liveTotal.depositMinor !== liveTotal.totalMinor && ` · ${formatMinor(liveTotal.depositMinor, liveTotal.currency)} now`}</p>
+              <p className="truncate text-xs text-teal-strong">{peopleCount(draft.people)} · {quote.lines.length} {quote.lines.length === 1 ? 'activity' : 'activities'}{liveTotal && payNow && !payingInFull && ` · ${formatMinor(payNow, liveTotal.currency)} now`}</p>
             </>
           ) : (
             <>
@@ -505,13 +506,11 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
 }
 
 const STEP_TITLES: Record<BookingStep, { title: string; intro?: string }> = {
-  when: { title: 'When are you coming?' },
-  activities: { title: 'What would you like to do?', intro: 'Add as many activities as you like, and choose how many of your group join each one.' },
-  times: {
-    title: 'Pick a time for each',
-    intro: BOOKING_ENGINE_CONNECTED ? 'Choose a time for each activity. Your places are held when you confirm.' : 'Preferred times are optional. We confirm the exact slot on WhatsApp.',
+  details: { title: 'Your details', intro: 'Who we confirm with, where and when you’re coming, and how many of you.' },
+  book: {
+    title: 'Choose & book',
+    intro: BOOKING_ENGINE_CONNECTED ? 'Add activities and pick a time under each, then confirm. Your places are held when you confirm.' : 'Add activities; preferred times are optional and we confirm the exact slot on WhatsApp.',
   },
-  details: { title: 'Who should we confirm with?' },
 }
 
 function ErrorText({ children }: { children: ReactNode }) {
@@ -521,7 +520,7 @@ function ErrorText({ children }: { children: ReactNode }) {
 function Progress({ current, onSelect }: { current: number; onSelect: (index: number) => void }) {
   return (
     <nav aria-label="Booking progress">
-      <ol className="grid grid-cols-4 gap-2 sm:gap-3">
+      <ol className="grid grid-cols-2 gap-2 sm:gap-3">
         {BOOKING_STEPS.map((item, index) => {
           const done = index < current
           const active = index === current
@@ -626,7 +625,7 @@ function TripCard({ date, people, locationName, onChange }: { date: string; peop
   )
 }
 
-function ActivityRow({ option, groupSize, joining, error, onAdd, onRemove, onJoining }: {
+function ActivityRow({ option, groupSize, joining, error, onAdd, onRemove, onJoining, children }: {
   option: GroupActivityOption
   groupSize: number
   joining?: number
@@ -634,6 +633,8 @@ function ActivityRow({ option, groupSize, joining, error, onAdd, onRemove, onJoi
   onAdd: () => void
   onRemove: () => void
   onJoining: (people: number) => void
+  /** Shown under an added activity: its times. */
+  children?: ReactNode
 }) {
   const isAdded = joining !== undefined
   const limits = pickLimits(option, groupSize)
@@ -668,14 +669,16 @@ function ActivityRow({ option, groupSize, joining, error, onAdd, onRemove, onJoi
         </div>
       )}
       {error && <p className="px-1"><ErrorText>{error}</ErrorText></p>}
+      {isAdded && children}
     </article>
   )
 }
 
-function TimeCard({ name, people, sessions, loadState, onRetry, selected, isDemo, error, onSelect, onRemove }: {
+function TimeChoices({ name, people, sessions, fits, loadState, onRetry, selected, isDemo, error, onSelect }: {
   name: string
   people: number
   sessions: Session[]
+  fits: (session: Session, people: number) => boolean
   /** Live sessions loading for this date; demo times are always 'ready'. */
   loadState: 'idle' | 'loading' | 'ready' | 'error'
   onRetry: () => void
@@ -683,48 +686,42 @@ function TimeCard({ name, people, sessions, loadState, onRetry, selected, isDemo
   isDemo: boolean
   error?: string
   onSelect: (sessionId: string) => void
-  onRemove: () => void
 }) {
   return (
-    <article className={cn('rounded-3xl border bg-white p-4 sm:p-5', error ? 'border-danger' : 'border-line')}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="font-display text-xl font-bold">{name}</h3>
-          <p className="mt-0.5 text-sm text-teal-strong">{peopleCount(people)}</p>
+    <div className="mt-3 px-1">
+      <fieldset aria-invalid={!!error}>
+        <legend className="text-xs font-bold uppercase tracking-wider text-slate">Time for {name}</legend>
+        <div className="mt-2">
+          {loadState === 'loading' || loadState === 'idle' ? (
+            <div className="grid gap-2 sm:grid-cols-2" aria-busy="true" aria-label="Loading times">
+              {[0, 1].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-mist" />)}
+            </div>
+          ) : loadState === 'error' ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-danger"><AlertCircle className="size-4" aria-hidden />We couldn’t load times for this date.<button type="button" onClick={onRetry} className={`font-semibold text-teal hover:underline ${focusRing}`}>Try again</button></p>
+          ) : sessions.length === 0 ? (
+            <p className="text-sm leading-6 text-slate-strong">No times are open online for {name.toLowerCase()} on this date. Change the date, or message us and we’ll fit you in.</p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {sessions.map((session) => {
+                const isSelected = session.id === selected
+                const tooFew = session.seatsRemaining < people
+                const usable = fits(session, people)
+                const note = tooFew ? `only ${session.seatsRemaining} places` : !usable ? `${session.minPerBooking}–${session.maxPerBooking} people per booking` : `${session.seatsRemaining} places left`
+                return (
+                  <button key={session.id} type="button" aria-pressed={isSelected} disabled={!usable && !isSelected} onClick={() => onSelect(session.id)} className={cn('flex min-h-16 flex-col items-center justify-center rounded-2xl border px-3 py-2.5 text-center transition disabled:cursor-not-allowed disabled:opacity-50', isSelected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink', focusRing)}>
+                    <span className="font-display text-base font-bold">{session.label}</span>
+                    <span className={cn('text-xs', isSelected ? 'text-white/80' : 'text-teal-strong')}>
+                      {session.start}{session.priceMinor && ` · ${formatMinor(session.priceMinor, session.currency)} pp`} · {note}{isDemo && ' (demo)'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
-        <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className={`flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-paper-bright text-slate transition hover:border-danger hover:text-danger ${focusRing}`}><X className="size-4" aria-hidden /></button>
-      </div>
-      <fieldset className="mt-4" aria-invalid={!!error}>
-        <legend className="sr-only">Time for {name}</legend>
-        {loadState === 'loading' || loadState === 'idle' ? (
-          <div className="grid gap-2 sm:grid-cols-2" aria-busy="true" aria-label="Loading times">
-            {[0, 1].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-mist" />)}
-          </div>
-        ) : loadState === 'error' ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-danger"><AlertCircle className="size-4" aria-hidden />We couldn’t load times for this date.<button type="button" onClick={onRetry} className={`font-semibold text-teal hover:underline ${focusRing}`}>Try again</button></p>
-        ) : sessions.length === 0 ? (
-          <p className="text-sm leading-6 text-slate-strong">No times are open online for {name.toLowerCase()} on this date. Choose another date, or message us and we’ll fit you in.</p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {sessions.map((session) => {
-              const isSelected = session.id === selected
-              const tooFew = session.seatsRemaining < people
-              const outsideLimits = (session.minPerBooking !== undefined && people < session.minPerBooking) || (session.maxPerBooking !== undefined && people > session.maxPerBooking)
-              const note = tooFew ? `only ${session.seatsRemaining} places` : outsideLimits ? `${session.minPerBooking}–${session.maxPerBooking} people per booking` : `${session.seatsRemaining} places left`
-              return (
-                <button key={session.id} type="button" aria-pressed={isSelected} disabled={(tooFew || outsideLimits) && !isSelected} onClick={() => onSelect(session.id)} className={cn('flex min-h-16 flex-col items-center justify-center rounded-2xl border px-3 py-2.5 text-center transition disabled:cursor-not-allowed disabled:opacity-50', isSelected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink', focusRing)}>
-                  <span className="font-display text-base font-bold">{session.label}</span>
-                  <span className={cn('text-xs', isSelected ? 'text-white/80' : 'text-teal-strong')}>
-                    {session.start}{session.priceMinor && ` · ${formatMinor(session.priceMinor, session.currency)} pp`} · {note}{isDemo && ' (demo)'}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
       </fieldset>
       {error && <ErrorText>{error}</ErrorText>}
-    </article>
+    </div>
   )
 }
 
@@ -763,8 +760,36 @@ function BookingSummary({ quote, date, sessions, taxRate, isDemo }: { quote: Boo
 const NO_PICKS: BookingDraft['picks'] = []
 
 
+/**
+ * Pay the deposit now (balance on the day) or the whole amount now. The choice is sent with the booking and can't be
+ * changed after Confirm; the amounts shown are the server's quotes.
+ */
+function PaymentChoice({ total, value, onChange }: { total: LiveTotal; value: PaymentOption; onChange: (option: PaymentOption) => void }) {
+  const choices: { option: PaymentOption; title: string; amount: string; note: string }[] = [
+    { option: 'deposit', title: 'Pay deposit now', amount: total.depositMinor, note: `Balance of ${formatMinor(total.balanceMinor, total.currency)} on the day` },
+    { option: 'full', title: 'Pay in full now', amount: total.totalMinor, note: 'Nothing left to pay on the day' },
+  ]
+  return (
+    <fieldset>
+      <legend className="text-xs font-bold uppercase tracking-[0.2em] text-teal-strong">How would you like to pay?</legend>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {choices.map((choice) => (
+          <label key={choice.option} className={cn('flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 text-sm leading-5 transition', value === choice.option ? 'border-ink bg-sand-soft' : 'border-line hover:border-ink')}>
+            <input type="radio" name="payment-option" value={choice.option} checked={value === choice.option} onChange={() => onChange(choice.option)} className="mt-0.5 size-5 shrink-0 accent-ink" />
+            <span className="grid gap-0.5">
+              <span className="font-bold text-ink">{choice.title}: {formatMinor(choice.amount, total.currency)}</span>
+              <span className="text-slate-strong">{choice.note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-slate">You can’t change this after you confirm.</p>
+    </fieldset>
+  )
+}
+
 /** The live booking summary: each activity priced by POST /bookings/quote, then total, deposit due now and balance. */
-function LiveSummary({ quote, date, sessions, quotes, total }: { quote: BookingQuote; date: string; sessions: Session[]; quotes: Record<string, LineQuote>; total: LiveTotal | null }) {
+function LiveSummary({ quote, date, sessions, quotes, total, paymentOption }: { quote: BookingQuote; date: string; sessions: Session[]; quotes: Record<string, LineQuote>; total: LiveTotal | null; paymentOption: PaymentOption }) {
   if (!quote.lines.length) return null
   return (
     <div className="mt-4">
@@ -787,7 +812,10 @@ function LiveSummary({ quote, date, sessions, quotes, total }: { quote: BookingQ
               </li>
             )
           })}
-          {total && total.depositMinor !== total.totalMinor && (
+          {total && hasPaymentChoice(total) && paymentOption === 'full' && (
+            <li className="flex justify-between px-5 py-3 text-sm text-slate-strong"><span>Pay now (full amount)</span><span className="font-bold text-ink">{formatMinor(total.totalMinor, total.currency)}</span></li>
+          )}
+          {total && hasPaymentChoice(total) && paymentOption === 'deposit' && (
             <>
               <li className="flex justify-between px-5 py-3 text-sm text-slate-strong"><span>Pay now (deposit)</span><span className="font-bold text-ink">{formatMinor(total.depositMinor, total.currency)}</span></li>
               <li className="flex justify-between px-5 py-3 text-sm text-slate-strong"><span>Balance on the day</span><span>{formatMinor(total.balanceMinor, total.currency)}</span></li>

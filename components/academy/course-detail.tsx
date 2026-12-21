@@ -6,6 +6,7 @@ import {
   BALANCE_DUE_DAYS_BEFORE,
   CAMPUSES,
   WATER_ENVIRONMENTS,
+  courseDeposit,
   depositEligible,
   formatRupees,
   tutors,
@@ -142,7 +143,7 @@ export function CourseBookingPanel({ course, sessions }: { course: Course; sessi
       ) : (
         <p className="mt-4 text-sm leading-6 text-slate-strong">{course.status === 'enquiry' ? 'This programme is arranged on enquiry. Tell us what you need and the Academy will get back to you.' : course.status === 'launching-soon' ? `${course.availabilityNote ? `${course.availabilityNote}.` : 'This course is launching soon.'} Dates and delivery arrangements will be published once confirmed.` : 'Dates for this course haven’t been announced yet.'}</p>
       )}
-      {depositEligible(course) && <p className="mt-4 rounded-xl bg-mist p-3 text-xs leading-5 text-slate-strong">Courses over ₹25,000 can be secured with a deposit, with the balance due {BALANCE_DUE_DAYS_BEFORE} days before the course.{course.depositAmount ? ` Deposit: ${formatRupees(course.depositAmount)}.` : ' Deposit amount to be confirmed.'}</p>}
+      {depositEligible(course) && <p className="mt-4 rounded-xl bg-mist p-3 text-xs leading-5 text-slate-strong">Secure your place with an advance of {formatRupees(courseDeposit(course)!)}, or pay in full. The balance is due {BALANCE_DUE_DAYS_BEFORE} days before the course.</p>}
       <div className="mt-5 grid gap-2 [&>*]:w-full [&>*]:justify-center">
         <CourseAction course={course} />
         <a href={`/academy/enrolment/${course.slug}`} className={`inline-flex min-h-11 items-center justify-center rounded-full text-sm font-bold text-teal hover:text-ink ${focusRing}`}>Preview the enrolment journey</a>

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { AuthCard, VerifyEmail } from '@/components/academy/learner-auth'
-import { LearnerPage } from '@/components/academy/learner-page'
+import { AuthShell } from '@/components/academy/auth-shell'
 
 export const metadata: Metadata = { title: 'Verify your email | Bond Safari Academy', robots: { index: false, follow: false }, referrer: 'no-referrer' }
 
@@ -10,10 +10,10 @@ type Props = { searchParams: Promise<{ token?: string | string[] }> }
 export default async function LearnerVerifyEmailPage({ searchParams }: Props) {
   const { token } = await searchParams
   return (
-    <LearnerPage eyebrow="Bond Safari Academy" title="Verify email">
+    <AuthShell title="Verify email">
       <AuthCard title="Verify your email address">
         <VerifyEmail token={typeof token === 'string' ? token : undefined} />
       </AuthCard>
-    </LearnerPage>
+    </AuthShell>
   )
 }

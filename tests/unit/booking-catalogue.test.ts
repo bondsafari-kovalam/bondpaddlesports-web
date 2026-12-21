@@ -64,8 +64,8 @@ describe('toBookingLocations (only what can be booked)', () => {
 
 describe('participant limits in step 2', () => {
   const kottapuram = [toBookingActivity(KOTTAPURAM_KAYAKING)]
-  const draft = (people: number, joining: number): BookingDraft => ({ locationSlug: 'muziris-kottapuram', date: '2026-12-20', people, picks: [{ slug: 'kayaking', people: joining, sessionId: '' }], lead: { name: '', phone: '', email: '' }, acceptedTerms: false })
-  const check = (people: number, joining: number) => validateStep('activities', draft(people, joining), { today: '2026-12-07', locations: ['muziris-kottapuram'], sessions: [], options: kottapuram, live: true })['kayaking-people']
+  const draft = (people: number, joining: number): BookingDraft => ({ locationSlug: 'muziris-kottapuram', date: '2026-12-20', people, picks: [{ slug: 'kayaking', people: joining, sessionId: '' }], lead: { name: '', phone: '', email: '' }, paymentOption: 'deposit' })
+  const check = (people: number, joining: number) => validateStep('book', draft(people, joining), { today: '2026-12-07', locations: ['muziris-kottapuram'], sessions: [], options: kottapuram, live: true })['kayaking-people']
 
   it('the stepper stays within the location’s limits and the group size', () => {
     assert.deepEqual(pickLimits(kottapuram[0], 20), { min: 2, max: 10 })
@@ -80,7 +80,7 @@ describe('participant limits in step 2', () => {
     assert.match(check(12, 11) ?? '', /at most 10 people per booking/)
   })
   it('accepts only locations the API takes bookings for', () => {
-    const errors = validateStep('when', { ...draft(2, 2), locationSlug: 'muziris-north-paravur' }, { today: '2026-12-07', locations: ['kovalam', 'muziris-kottapuram'], sessions: [], options: kottapuram, live: true })
+    const errors = validateStep('details', { ...draft(2, 2), locationSlug: 'muziris-north-paravur' }, { today: '2026-12-07', locations: ['kovalam', 'muziris-kottapuram'], sessions: [], options: kottapuram, live: true })
     assert.equal(errors.location, 'Choose a location.')
   })
 })

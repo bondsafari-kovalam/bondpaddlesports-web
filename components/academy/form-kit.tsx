@@ -23,8 +23,41 @@ export function Field({ label, error, hint, optional, children }: FieldProps) {
   )
 }
 
-export function TextField({ label, error, hint, optional, ...props }: Omit<FieldProps, 'children'> & InputHTMLAttributes<HTMLInputElement>) {
-  return <Field label={label} error={error} hint={hint} optional={optional}>{(a11y) => <input {...a11y} {...props} className={inputClass} />}</Field>
+/** Input types with a browser picker (calendar, clock): a click anywhere in the field opens it, not just its small icon. */
+const PICKER_TYPES = new Set(['date', 'datetime-local', 'month', 'week', 'time'])
+
+export function TextField({ label, error, hint, optional, onClick, ...props }: Omit<FieldProps, 'children'> & InputHTMLAttributes<HTMLInputElement>) {
+  const picker = PICKER_TYPES.has(String(props.type))
+  return (
+    <Field label={label} error={error} hint={hint} optional={optional}>
+      {(a11y) => (
+        <input
+          {...a11y}
+          {...props}
+          onClick={(event) => {
+            onClick?.(event)
+            if (picker && !event.defaultPrevented) {
+              try { event.currentTarget.showPicker() } catch {} // unsupported, read-only or already open: typing still works
+            }
+          }}
+          className={picker ? `${inputClass} cursor-pointer` : inputClass}
+        />
+      )}
+    </Field>
+  )
+}
+
+/**
+ * A date of birth: the calendar opens on a click and stops at today (no future dates), back to 1920. `max` is set
+ * after mounting, so the server and the browser agree on the first render even across midnight.
+ */
+export function DateOfBirthField(props: Omit<FieldProps, 'children'> & Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'min' | 'max'>) {
+  const [today, setToday] = useState<string>()
+  useEffect(() => {
+    const now = new Date()
+    setToday(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`)
+  }, [])
+  return <TextField {...props} type="date" min="1920-01-01" max={today} autoComplete="bday" />
 }
 
 export function SelectField({ label, error, hint, optional, options, ...props }: Omit<FieldProps, 'children'> & SelectHTMLAttributes<HTMLSelectElement> & { options: string[] }) {

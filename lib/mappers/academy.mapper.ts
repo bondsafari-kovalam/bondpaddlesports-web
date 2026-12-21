@@ -96,6 +96,11 @@ export function toCourseCategory(api: ApiAcademyCategory): CourseCategory {
 
 export function toCourse(api: ApiAcademyCourse): Course {
   const details = api.details ?? {}
+  // The API refuses online enrolment for group-enrolment courses and courses with an enquiry link ("arranged on
+  // request; send an enquiry instead"), whatever their status says: show those as enquiry-only, so no page offers an
+  // enrolment form that can only fail at the end.
+  const onRequest = !!api.groupEnrolment || !!api.enquiryHref
+  const status = STATUS[api.status] ?? 'dates-coming-soon'
   const name = text(api.name) ?? api.slug
   return {
     slug: api.slug,
@@ -108,7 +113,7 @@ export function toCourse(api: ApiAcademyCourse): Course {
     description: text(api.description),
     price: toAmount(api.price),
     depositAmount: toAmount(api.depositAmount),
-    status: STATUS[api.status] ?? 'dates-coming-soon',
+    status: onRequest && status === 'enrolment-open' ? 'enquiry' : status,
     availabilityNote: text(api.availabilityNote),
     professional: api.isProfessional,
     featured: api.isFeatured,
@@ -131,6 +136,7 @@ export function toCourse(api: ApiAcademyCourse): Course {
     cancellationPolicy: text(details.cancellationPolicy),
     transferPolicy: text(details.transferPolicy),
     faqs: toFaqs(details.faqs),
+    cover: api.coverImage?.url ? { src: api.coverImage.url, alt: text(api.coverImage.alt) ?? name } : undefined,
     metaTitle: text(api.metaTitle),
     metaDescription: text(api.metaDescription),
   }

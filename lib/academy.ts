@@ -87,9 +87,12 @@ export type Course = {
   faqs: Faq[]
   metaTitle?: string
   metaDescription?: string
+  /** Cover photo set in the admin panel; when absent the site uses its own picture for the course. */
+  cover?: { src: string; alt: string }
 }
 
-export const DEPOSIT_THRESHOLD = 25000
+/** Every priced course can be secured with an advance of at least this share of the price (the API's rule). */
+export const MIN_DEPOSIT_PERCENT = 20
 export const BALANCE_DUE_DAYS_BEFORE = 14
 
 const courseFaqs: Faq[] = [
@@ -149,8 +152,19 @@ export function categoryName(id: CourseCategoryId) {
   return COURSE_CATEGORIES.find((category) => category.id === id)?.name ?? id
 }
 
+/**
+ * The advance for one learner, exactly as the API charges it: the course's own deposit, but never less than
+ * MIN_DEPOSIT_PERCENT of the price, rounded up to a whole rupee. Undefined for an unpriced course.
+ */
+export function courseDeposit(course: Course): number | undefined {
+  if (!course.price) return undefined
+  const share = Math.ceil((Math.round(course.price * 100) * MIN_DEPOSIT_PERCENT) / 100)
+  const deposit = Math.max(course.depositAmount ?? 0, Math.ceil(share / 100))
+  return deposit < course.price ? deposit : undefined
+}
+
 export function depositEligible(course: Course) {
-  return !!course.price && course.price > DEPOSIT_THRESHOLD
+  return courseDeposit(course) !== undefined
 }
 
 export function formatRupees(amount: number) {

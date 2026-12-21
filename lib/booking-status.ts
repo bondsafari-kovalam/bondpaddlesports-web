@@ -1,7 +1,7 @@
 /**
  * Pure booking-status rules shared by the booking page and its tests. No API calls here.
  */
-import type { ApiQuote, GuestBooking } from '@/types/booking'
+import type { ApiQuote, GuestBooking, PaymentOption } from '@/types/booking'
 
 /**
  * Where a just-paid booking (or group) stands while the API confirms the payment, either through
@@ -47,6 +47,19 @@ export async function pollConfirmation(
 export type LineQuote = { status: 'loading' } | { status: 'ready'; quote: ApiQuote } | { status: 'error'; message: string }
 
 export type LiveTotal = { currency: string; totalMinor: string; depositMinor: string; balanceMinor: string; holdMinutes: number }
+
+/** Whether the guest has a choice: only when the deposit is less than the total (a "full" deposit rule leaves none). */
+export function hasPaymentChoice(total: Pick<LiveTotal, 'depositMinor' | 'totalMinor'>): boolean {
+  return BigInt(total.depositMinor) < BigInt(total.totalMinor)
+}
+
+/**
+ * What the guest pays online when confirming, for the option they chose: the summed deposits, or the whole total.
+ * Mirrors the server's rule for display only; the server computes the amount actually charged.
+ */
+export function payNowMinor(total: Pick<LiveTotal, 'depositMinor' | 'totalMinor'>, option: PaymentOption): string {
+  return option === 'full' || !hasPaymentChoice(total) ? total.totalMinor : total.depositMinor
+}
 
 /**
  * Sum of the server quotes (exact, in minor units), or null until every activity has a ready quote. Mixed

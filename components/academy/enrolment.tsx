@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, FileUp, Info, Loader2, LogIn, Paperclip, X } from 'lucide-react'
-import { CheckboxField, SelectField, TextAreaField, TextField, primaryButton } from '@/components/academy/form-kit'
-import { CourseAction, CoursePrice } from '@/components/academy/course-card'
+import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, Clock, CreditCard, FileCheck2, FileUp, Info, Loader2, LogIn, MapPin, Paperclip, ShieldCheck, Timer, UserRound, X } from 'lucide-react'
+import { CheckboxField, SelectField, TextAreaField, DateOfBirthField, TextField, primaryButton } from '@/components/academy/form-kit'
+import { CourseAction, CoursePrice, courseCategoryName } from '@/components/academy/course-card'
 import { Pending, focusRing } from '@/components/locations/primitives'
 import { BALANCE_DUE_DAYS_BEFORE, CAMPUSES, formatRupees, type Course, type CourseSession } from '@/lib/academy'
 import { DOCUMENT_KIND_LABELS, ENROLMENT_STATUS, PAYMENT_STATUS, minorToRupees, paymentOptions } from '@/lib/academy-service'
@@ -72,14 +72,26 @@ const STEPS = ['Course & date', 'Eligibility', 'Learner details', 'Payment', 'Co
 
 function Stepper({ step }: { step: number }) {
   return (
-    <ol className="grid grid-cols-5 gap-1.5" aria-label="Enrolment progress">
-      {STEPS.map((label, index) => (
-        <li key={label} aria-current={index === step ? 'step' : undefined}>
-          <div className={`h-1.5 rounded-full ${index <= step ? 'bg-sand' : 'bg-line'}`} />
-          <p className={`mt-2 hidden text-xs font-bold sm:block ${index === step ? 'text-ink' : 'text-slate'}`}>{index < step && <Check className="mr-1 inline size-3.5 text-success" aria-hidden />}{label}</p>
-        </li>
-      ))}
-    </ol>
+    <div>
+      <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-teal-strong">Step {step + 1} of {STEPS.length}</p>
+      <ol className="mt-3 grid grid-cols-5" aria-label="Enrolment progress">
+        {STEPS.map((label, index) => {
+          const done = index < step
+          const current = index === step
+          return (
+            <li key={label} aria-current={current ? 'step' : undefined} className="min-w-0">
+              <div className="flex items-center">
+                <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition ${done ? 'bg-teal text-white' : current ? 'bg-ink text-white ring-4 ring-sand/40' : 'bg-mist text-slate'}`}>
+                  {done ? <Check className="size-4" aria-hidden /> : index + 1}
+                </span>
+                {index < STEPS.length - 1 && <span className={`mx-1.5 h-0.5 flex-1 rounded-full ${done ? 'bg-teal' : 'bg-line'}`} aria-hidden />}
+              </div>
+              <p className={`mt-2 hidden pr-2 text-xs font-bold leading-4 md:block ${current ? 'text-ink' : 'text-slate'}`}>{label}</p>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 
@@ -103,6 +115,77 @@ const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim
 function formatDate(value: string) {
   return new Date(value.length === 10 ? `${value}T00:00:00` : value).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
 }
+
+/** Day, short month and weekday of a course date, for the calendar badge. */
+function dateParts(value: string) {
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value)
+  return {
+    day: date.toLocaleDateString('en-IN', { day: 'numeric' }),
+    month: date.toLocaleDateString('en-IN', { month: 'short' }),
+    weekday: date.toLocaleDateString('en-IN', { weekday: 'long' }),
+  }
+}
+
+const secondaryButton = `inline-flex min-h-12 items-center justify-center rounded-2xl border border-ink/20 bg-white px-6 text-sm font-extrabold uppercase tracking-[0.1em] text-ink transition hover:border-ink ${focusRing}`
+
+function SummaryRow({ icon, label, children, muted = false }: { icon: ReactNode; label: string; children: ReactNode; muted?: boolean }) {
+  return (
+    <div className="flex items-start gap-3 py-2.5">
+      <span className="mt-0.5 text-teal" aria-hidden>{icon}</span>
+      <dt className="sr-only">{label}</dt>
+      <dd className={`min-w-0 flex-1 text-sm ${muted ? 'text-slate' : 'font-semibold text-ink'}`}>{children}</dd>
+    </div>
+  )
+}
+
+/** The course being booked, the chosen date and what is paid now; sticky beside the form on large screens. */
+function EnrolmentSummary({ course, session, payNow, balance }: { course: Course; session?: CourseSession; payNow?: number; balance?: number }) {
+  const campus = session && CAMPUSES.find((item) => item.id === session.campus)?.name
+  return (
+    <aside aria-label="Your enrolment" className="lg:sticky lg:top-28">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]">
+        <div className="p-5 sm:p-6">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-teal-strong">{courseCategoryName(course)} · {course.level}</p>
+          <p className="mt-1.5 font-display text-xl font-bold leading-tight">{course.name}</p>
+          <dl className="mt-3 divide-y divide-mist">
+            <SummaryRow icon={<CalendarDays className="size-4" />} label="Date" muted={!session}>{session ? `${dateParts(session.startDate).weekday}, ${formatDate(session.startDate)}` : 'Choose a date to continue'}</SummaryRow>
+            {campus && <SummaryRow icon={<MapPin className="size-4" />} label="Location">{campus}</SummaryRow>}
+            {course.duration && <SummaryRow icon={<Timer className="size-4" />} label="Duration">{course.duration}</SummaryRow>}
+            <SummaryRow icon={<CreditCard className="size-4" />} label="Course fee">{course.price ? formatRupees(course.price) : 'No online payment'}</SummaryRow>
+          </dl>
+          {payNow !== undefined && payNow > 0 && (
+            <div className="mt-3 rounded-2xl bg-paper-bright p-4">
+              <div className="flex items-baseline justify-between gap-3"><span className="text-sm font-bold">Pay now</span><span className="font-display text-2xl font-black">{formatRupees(payNow)}</span></div>
+              {balance !== undefined && balance > 0 && <p className="mt-1 text-xs text-slate">Then {formatRupees(balance)} due {BALANCE_DUE_DAYS_BEFORE} days before the course.</p>}
+            </div>
+          )}
+        </div>
+        <ul className="hidden space-y-2 border-t border-mist bg-paper-bright/60 px-6 py-4 text-xs text-slate-strong sm:block">
+          <li className="flex gap-2"><ShieldCheck className="size-4 shrink-0 text-teal" aria-hidden />Secure online payment by Razorpay</li>
+          <li className="flex gap-2"><Clock className="size-4 shrink-0 text-teal" aria-hidden />Your place is held for 30 minutes while you pay</li>
+          <li className="flex gap-2"><Info className="size-4 shrink-0 text-teal" aria-hidden /><span>Questions? <a href="/academy#contact" className={`font-bold text-teal-strong underline-offset-2 hover:underline ${focusRing}`}>Contact the Academy</a></span></li>
+        </ul>
+      </div>
+    </aside>
+  )
+}
+
+/** Form on the left, the enrolment summary on the right (on top on phones). */
+function EnrolmentLayout({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8">
+      <div className="order-2 min-w-0 lg:order-1">{children}</div>
+      <div className="order-1 lg:order-2">{summary}</div>
+    </div>
+  )
+}
+
+const ENROLMENT_OUTLINE = [
+  { icon: CalendarDays, title: 'Choose a date', text: 'Pick a course date and campus with places left.' },
+  { icon: FileCheck2, title: 'Check eligibility', text: 'Read the entry requirements and add any documents.' },
+  { icon: UserRound, title: 'Learner details', text: 'Contact, emergency contact and a short health check.' },
+  { icon: CreditCard, title: 'Pay securely', text: 'Pay in full, or a 20% advance and the rest later.' },
+]
 
 /** The date steps of a course: `sessions` are its upcoming dates (GET /academy/batches?course=). */
 export function CourseEnrolmentStepper({ course, sessions }: { course: Course; sessions: CourseSession[] }) {
@@ -138,42 +221,62 @@ export function CourseEnrolmentStepper({ course, sessions }: { course: Course; s
   const chosen = options.find((option) => option.id === payment && option.available) ?? options[0]
   const priced = !!course.price
   const next = `/academy/enrolment/${course.slug}`
+  const session = sessions.find((item) => item.id === sessionId)
+  const campusName = session && CAMPUSES.find((campus) => campus.id === session.campus)?.name
+  const summary = <EnrolmentSummary course={course} session={session} payNow={session && priced && chosen?.available ? chosen.payNow : undefined} balance={session && priced ? chosen?.balance : undefined} />
 
   if (!sessions.length) {
     return (
+      <EnrolmentLayout summary={summary}>
       <div className={cardClass}>
-        <h2 className="font-display text-2xl font-bold">Enrolment isn’t open yet</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-strong">{course.status === 'enquiry' ? `${course.name} is arranged on enquiry.` : `Dates for ${course.name} haven’t been announced. Register your interest and we’ll tell you when enrolment opens.`}</p>
+        <h2 className="font-display text-2xl font-bold">{course.status === 'enquiry' ? 'Arranged on request' : 'Enrolment isn’t open yet'}</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-strong">{course.status === 'enquiry' ? `${course.name} is arranged on request, so there’s no online enrolment. Send an enquiry and the Academy will get back to you with dates and details.` : `Dates for ${course.name} haven’t been announced. Register your interest and we’ll tell you when enrolment opens.`}</p>
         <div className="mt-6 flex flex-wrap gap-3"><CourseAction course={course} /></div>
       </div>
+      </EnrolmentLayout>
     )
   }
 
   if (authStatus === 'unknown' || authStatus === 'loading') {
-    return <div className={`${cardClass} flex min-h-64 items-center justify-center`} aria-busy="true"><Loader2 className="size-8 animate-spin text-teal" aria-label="Checking your account" /></div>
+    return <EnrolmentLayout summary={summary}><div className={`${cardClass} flex min-h-64 items-center justify-center`} aria-busy="true"><Loader2 className="size-8 animate-spin text-teal" aria-label="Checking your account" /></div></EnrolmentLayout>
   }
 
   if (authStatus === 'error') {
     return (
+      <EnrolmentLayout summary={summary}>
       <div className={cardClass}>
         <h2 className="font-display text-2xl font-bold">We couldn’t reach the Academy</h2>
         <p className="mt-2 text-sm text-slate">Please check your connection and try again.</p>
         <button type="button" onClick={() => void refresh()} className={`mt-6 ${primaryButton}`}>Try again</button>
       </div>
+      </EnrolmentLayout>
     )
   }
 
   if (authStatus === 'signed-out' || !profile) {
     return (
-      <div className={`${cardClass} text-center`}>
-        <LogIn className="mx-auto size-10 text-teal" strokeWidth={1.4} aria-hidden />
-        <h2 className="mt-4 font-display text-2xl font-bold">Sign in to enrol</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate">Enrolment needs an Academy account, so you can follow your enrolment, payments and documents in My courses.</p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <a href={`/academy/login?next=${encodeURIComponent(next)}`} className={primaryButton}>Sign in</a>
-          <a href={`/academy/register?next=${encodeURIComponent(next)}`} className={`inline-flex min-h-12 items-center rounded-2xl border border-ink/20 px-6 text-sm font-bold ${focusRing}`}>Create an account</a>
+      <EnrolmentLayout summary={summary}>
+        <div className={cardClass}>
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-mist text-teal"><LogIn className="size-6" strokeWidth={1.6} aria-hidden /></span>
+          <h2 className="mt-5 font-display text-2xl font-bold sm:text-3xl">Sign in to enrol</h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-strong">Enrolment needs an Academy account, so you can follow your enrolment, payments and documents in My courses. It takes about five minutes from here.</p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <a href={`/academy/login?next=${encodeURIComponent(next)}`} className={primaryButton}>Sign in</a>
+            <a href={`/academy/register?next=${encodeURIComponent(next)}`} className={secondaryButton}>Create an account</a>
+          </div>
+          <div className="mt-8 border-t border-mist pt-6">
+            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-slate">What enrolment involves</p>
+            <ol className="mt-4 grid gap-3 sm:grid-cols-2">
+              {ENROLMENT_OUTLINE.map(({ icon: Icon, title, text: detail }, index) => (
+                <li key={title} className="flex gap-3 rounded-2xl bg-paper-bright p-4">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-teal shadow-sm"><Icon className="size-4" aria-hidden /></span>
+                  <span><span className="block text-sm font-bold">{index + 1}. {title}</span><span className="mt-0.5 block text-xs leading-5 text-slate">{detail}</span></span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
-      </div>
+      </EnrolmentLayout>
     )
   }
 
@@ -287,14 +390,13 @@ export function CourseEnrolmentStepper({ course, sessions }: { course: Course; s
     }
   }
 
-  const session = sessions.find((item) => item.id === sessionId)
-  const campusName = session && CAMPUSES.find((campus) => campus.id === session.campus)?.name
   const docsToPick = [...required, ...optionalId]
 
   return (
+    <EnrolmentLayout summary={summary}>
     <div className={cardClass}>
       <Stepper step={step} />
-      <h2 ref={headingRef} tabIndex={-1} className="mt-8 font-display text-2xl font-bold outline-none">{STEPS[step]}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="mt-7 font-display text-2xl font-bold outline-none sm:text-3xl">{STEPS[step]}</h2>
 
       {step < 4 ? (
         <form ref={formRef} onSubmit={next_} noValidate className="mt-6 space-y-5" key={step}>
@@ -304,11 +406,25 @@ export function CourseEnrolmentStepper({ course, sessions }: { course: Course; s
               <div className="mt-3 grid gap-2">
                 {sessions.map((item) => {
                   const full = item.remaining === 0 || item.status === 'full'
+                  const selected = sessionId === item.id
+                  const parts = dateParts(item.startDate)
+                  const few = !full && item.remaining !== undefined && item.remaining <= 3
                   return (
-                    <label key={item.id} className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border p-4 has-focus-visible:ring-2 has-focus-visible:ring-teal ${full ? 'opacity-60' : 'cursor-pointer'} ${sessionId === item.id ? 'border-ink bg-paper-bright' : 'border-line'}`}>
-                      <input type="radio" name="session" value={item.id} disabled={full} checked={sessionId === item.id} onChange={() => setSessionId(item.id)} className="sr-only" />
-                      <span><span className="block font-bold">{formatDate(item.startDate)}</span><span className="text-sm text-slate">{CAMPUSES.find((c) => c.id === item.campus)?.name}{full ? ' · Fully booked' : item.remaining !== undefined && ` · ${item.remaining} places left`}</span></span>
-                      <CoursePrice course={course} />
+                    <label key={item.id} className={`group flex items-center gap-4 rounded-2xl border-2 p-3 transition has-focus-visible:ring-2 has-focus-visible:ring-teal sm:p-4 ${full ? 'cursor-not-allowed border-line opacity-55' : 'cursor-pointer hover:border-ink/40'} ${selected ? 'border-ink bg-paper-bright' : 'border-line bg-white'}`}>
+                      <input type="radio" name="session" value={item.id} disabled={full} checked={selected} onChange={() => { setSessionId(item.id); setErrors({}) }} className="sr-only" />
+                      <span className={`flex size-14 shrink-0 flex-col items-center justify-center rounded-xl transition ${selected ? 'bg-ink text-white' : 'bg-mist text-ink'}`} aria-hidden>
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">{parts.month}</span>
+                        <span className="font-display text-xl font-black leading-none">{parts.day}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold">{parts.weekday}, {formatDate(item.startDate)}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate">
+                          <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{CAMPUSES.find((c) => c.id === item.campus)?.name}</span>
+                          {full ? <span className="font-semibold text-danger">Fully booked</span> : item.remaining !== undefined && <span className={few ? 'rounded-full bg-sand-soft px-2 py-0.5 text-xs font-bold text-sand-ink' : ''}>{few ? `Only ${item.remaining} left` : `${item.remaining} places left`}</span>}
+                        </span>
+                      </span>
+                      <span className="hidden shrink-0 sm:block"><CoursePrice course={course} /></span>
+                      <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition ${selected ? 'border-ink bg-ink text-white' : 'border-line'}`} aria-hidden>{selected && <Check className="size-3.5" />}</span>
                     </label>
                   )
                 })}
@@ -337,7 +453,7 @@ export function CourseEnrolmentStepper({ course, sessions }: { course: Course; s
                 <button type="button" onClick={() => void signOut()} className={`text-xs font-bold text-teal ${focusRing}`}>Not you? Sign out</button>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Date of birth" name="dob" type="date" value={dob} onChange={(e) => setDob(e.target.value)} error={errors.dob} />
+                <DateOfBirthField label="Date of birth" name="dob" value={dob} onChange={(e) => setDob(e.target.value)} error={errors.dob} />
                 <TextField label="Phone" name="phone" type="tel" autoComplete="tel" defaultValue={details?.phone ?? profile.phone ?? ''} error={errors.phone} />
                 <TextField label="Emergency contact name" name="emergencyName" defaultValue={details?.emergencyContact.name ?? profile.emergencyContact?.name ?? ''} error={errors.emergencyName} />
                 <TextField label="Emergency contact phone" name="emergencyPhone" type="tel" defaultValue={details?.emergencyContact.phone ?? profile.emergencyContact?.phone ?? ''} error={errors.emergencyPhone} />
@@ -400,6 +516,7 @@ export function CourseEnrolmentStepper({ course, sessions }: { course: Course; s
         <Confirmation enrolment={enrolment} courseName={course.name} campusName={campusName} uploadFailures={uploadFailures} paymentNote={paymentNote} onUpdate={setEnrolment} onNote={setPaymentNote} />
       ) : null}
     </div>
+    </EnrolmentLayout>
   )
 }
 

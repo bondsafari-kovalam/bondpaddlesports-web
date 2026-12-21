@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import { idempotencyKeyFor } from '@/lib/booking-token'
 import { installWindow, removeWindow } from './helpers'
 import { toLiveSession, type Session } from '@/lib/booking'
-import { validateStep, type BookingDraft } from '@/lib/group-booking'
+import { BOOKING_STEPS, stepForError, validateStep, type BookingDraft } from '@/lib/group-booking'
 import { toLiveBookingBody } from '@/lib/group-booking-service'
 import { toBookingActivity } from '@/lib/mappers/booking-catalogue.mapper'
 import { KOVALAM_KAYAKING } from './fixtures'
@@ -53,7 +53,7 @@ const draft = (overrides: Partial<BookingDraft> = {}): BookingDraft => ({
   people: 3,
   picks: [{ slug: 'kayaking', people: 3, sessionId: SESSION_A }],
   lead: { name: 'Asha Menon', phone: '98765 43210', email: 'asha@example.com' },
-  acceptedTerms: true,
+  paymentOption: 'deposit',
   ...overrides,
 })
 
@@ -67,23 +67,24 @@ describe('validateStep in live mode', () => {
 
   it('passes a complete draft', () => {
     assert.deepEqual(validateStep('details', draft(), live([kayak])), {})
+    assert.deepEqual(validateStep('book', draft(), live([kayak])), {})
   })
   it('requires a time for every activity', () => {
-    const errors = validateStep('times', draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: '' }] }), live([kayak]))
+    const errors = validateStep('book', draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: '' }] }), live([kayak]))
     assert.equal(errors['kayaking-session'], 'Choose a time.')
   })
   it('rejects a session of another activity or one that disappeared', () => {
     const canoe = toLiveSession(apiSession({ id: SESSION_B, activity: { slug: 'canoeing', name: 'Canoeing' } }))
-    const errors = validateStep('times', draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: SESSION_B }] }), live([kayak, canoe]))
+    const errors = validateStep('book', draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: SESSION_B }] }), live([kayak, canoe]))
     assert.match(errors['kayaking-session'], /isn’t available/)
   })
   it('enforces seats left and the per-booking minimum and maximum', () => {
     const few = toLiveSession(apiSession({ remainingSeats: 2, maxPerBooking: 2 }))
-    assert.match(validateStep('times', draft(), live([few]))['kayaking-session'], /Only 2 places left/)
+    assert.match(validateStep('book', draft(), live([few]))['kayaking-session'], /Only 2 places left/)
     const minFour = toLiveSession(apiSession({ minPerBooking: 4 }))
-    assert.match(validateStep('times', draft(), live([minFour]))['kayaking-session'], /at least 4 people/)
+    assert.match(validateStep('book', draft(), live([minFour]))['kayaking-session'], /at least 4 people/)
     const maxTwo = toLiveSession(apiSession({ maxPerBooking: 2 }))
-    assert.match(validateStep('times', draft(), live([maxTwo]))['kayaking-session'], /at most 2 people/)
+    assert.match(validateStep('book', draft(), live([maxTwo]))['kayaking-session'], /at most 2 people/)
   })
   it('requires a valid email, an E.164-convertible phone and a full name', () => {
     const errors = validateStep('details', draft({ lead: { name: 'A', phone: '12345', email: '' } }), live([kayak]))
@@ -92,20 +93,50 @@ describe('validateStep in live mode', () => {
     assert.match(errors['lead-email'], /Enter your email/)
     assert.match(validateStep('details', draft({ lead: { name: 'Asha', phone: '9876543210', email: 'not-an-email' } }), live([kayak]))['lead-email'], /valid email/)
   })
-  it('requires accepted terms', () => {
-    assert.ok(validateStep('details', draft({ acceptedTerms: false }), live([kayak])).terms)
+  it('has two pages: details first, then activities, times and Confirm', () => {
+    assert.deepEqual(BOOKING_STEPS.map((step) => step.id), ['details', 'book'])
+  })
+  it('page 1 checks contact, location, date and group size, but not activities or times', () => {
+    const empty = draft({ picks: [], lead: { name: '', phone: '', email: '' }, date: '' })
+    const errors = validateStep('details', empty, live([kayak]))
+    assert.deepEqual(Object.keys(errors).sort(), ['date', 'lead-email', 'lead-name', 'lead-phone'])
+  })
+  it('Confirm (page 2) re-checks page 1 and sends the guest back to the first problem', () => {
+    const errors = validateStep('book', draft({ lead: { name: 'Asha Menon', phone: '123', email: 'asha@example.com' } }), live([kayak]))
+    assert.ok(errors['lead-phone'])
+    assert.equal(stepForError('lead-phone'), 'details')
+    assert.equal(stepForError('date'), 'details')
+    assert.equal(stepForError('kayaking-session'), 'book')
+    assert.equal(stepForError('activities'), 'book')
+  })
+  it('needs no terms checkbox: confirming accepts the terms', () => {
+    assert.ok(!('terms' in validateStep('book', draft(), live([kayak]))))
   })
   it('keeps demo mode unchanged: time optional, email optional', () => {
     const demo = { today: '2026-12-07', locations, sessions: [], options }
-    assert.deepEqual(validateStep('details', draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: '' }], lead: { name: 'Asha', phone: '9876543210', email: '' } }), demo), {})
+    assert.deepEqual(validateStep('book', draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: '' }], lead: { name: 'Asha', phone: '9876543210', email: '' } }), demo), {})
   })
 })
 
 describe('toLiveBookingBody (what POST /bookings and /bookings/group receive)', () => {
   it('builds a single booking with a normalised phone and trimmed contact; never any amount', () => {
     const body = toLiveBookingBody(draft({ lead: { name: '  Asha Menon ', phone: '098765 43210', email: ' asha@example.com ' } }))
-    assert.deepEqual(body, { kind: 'single', sessionId: SESSION_A, seats: 3, contact: { name: 'Asha Menon', email: 'asha@example.com', phone: '+919876543210' } })
-    assert.ok(!JSON.stringify(body).match(/amount|price|total|deposit/i))
+    assert.deepEqual(body, { kind: 'single', sessionId: SESSION_A, seats: 3, contact: { name: 'Asha Menon', email: 'asha@example.com', phone: '+919876543210' }, paymentOption: 'deposit' })
+    // The payment option names a choice, not an amount; nothing else may carry money.
+    const { paymentOption: _option, ...rest } = body
+    assert.ok(!JSON.stringify(rest).match(/amount|price|total|deposit/i))
+  })
+  it('sends the chosen payment option for single and group bookings, and nothing else about payment', () => {
+    const single = toLiveBookingBody(draft({ paymentOption: 'full' }))
+    assert.equal(single.paymentOption, 'full')
+    const group = toLiveBookingBody(draft({ paymentOption: 'full', picks: [{ slug: 'kayaking', people: 3, sessionId: SESSION_A }, { slug: 'canoeing', people: 2, sessionId: SESSION_B }] }))
+    assert.equal(group.kind, 'group')
+    assert.equal(group.paymentOption, 'full')
+    assert.ok(!JSON.stringify(group).match(/amount|price|total/i))
+  })
+  it('falls back to the deposit for an unknown option (e.g. a tampered saved draft)', () => {
+    const body = toLiveBookingBody(draft({ paymentOption: 'half' as unknown as BookingDraft['paymentOption'] }))
+    assert.equal(body.paymentOption, 'deposit')
   })
   it('builds a group booking with one item per activity', () => {
     const body = toLiveBookingBody(draft({ picks: [{ slug: 'kayaking', people: 3, sessionId: SESSION_A }, { slug: 'canoeing', people: 2, sessionId: SESSION_B }] }))
@@ -133,6 +164,8 @@ describe('Idempotency-Key per draft (components/booking/group-booking.tsx: idemp
       { lead: { name: 'Asha Menon', phone: '98765 43210', email: 'other@example.com' } },
       { lead: { name: 'Asha Menon', phone: '98765 43211', email: 'asha@example.com' } },
       { lead: { name: 'Asha M', phone: '98765 43210', email: 'asha@example.com' } },
+      // Switching between deposit and full payment is a different booking request, never a replay of the first.
+      { paymentOption: 'full' },
     ]
     for (const change of changes) {
       const original = keyFor(draft())

@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, CheckCircle2, Loader2, MailCheck } from 'lucide-react'
-import { CheckboxField, TextField, isEmail, primaryButton } from '@/components/academy/form-kit'
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, MailCheck } from 'lucide-react'
+import { CheckboxField, DateOfBirthField, Field, TextField, inputClass, isEmail, primaryButton } from '@/components/academy/form-kit'
 import { focusRing } from '@/components/locations/primitives'
 import { toE164 } from '@/lib/phone'
 import { fieldErrors, isUnauthorized, learnerErrorMessage, learnerService } from '@/services/learner.service'
@@ -47,13 +47,53 @@ function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }
 
 const linkClass = `font-bold text-teal underline-offset-4 hover:underline ${focusRing}`
 
-/** The card the auth pages sit in (same card style as the Academy forms). */
+/** The card the auth pages sit in (same card style as the enrolment form). */
 export function AuthCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-lg rounded-3xl bg-white p-6 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_10%,transparent)] sm:p-8">
-      <h2 className="font-display text-2xl font-bold">{title}</h2>
-      {intro && <p className="mt-2 text-sm leading-6 text-slate">{intro}</p>}
-      <div className="mt-6">{children}</div>
+    <div className="rounded-3xl bg-white p-6 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_10%,transparent)] sm:p-10">
+      <h2 className="font-display text-2xl font-bold sm:text-3xl">{title}</h2>
+      {intro && <p className="mt-2 max-w-xl text-sm leading-6 text-slate">{intro}</p>}
+      <div className="mt-8">{children}</div>
+    </div>
+  )
+}
+
+/** A password input with a show / hide switch. The label stays "Password", so the field is found by it. */
+function PasswordField({ label, error, hint, ...props }: { label: string; error?: string; hint?: string; name: string; autoComplete: string; maxLength?: number }) {
+  const [shown, setShown] = useState(false)
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(a11y) => (
+        <div className="relative">
+          <input {...a11y} {...props} type={shown ? 'text' : 'password'} className={`${inputClass} pr-12`} />
+          <button
+            type="button"
+            onClick={() => setShown((value) => !value)}
+            aria-pressed={shown}
+            aria-label={shown ? 'Hide password' : 'Show password'}
+            className={`absolute bottom-0 right-1 flex size-12 items-center justify-center rounded-xl text-slate transition hover:text-ink ${focusRing}`}
+          >
+            {shown ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+          </button>
+        </div>
+      )}
+    </Field>
+  )
+}
+
+/** A numbered part of a longer form (a labelled group; a div, as a fieldset's legend can't be laid out cleanly). */
+function FormSection({ step, title, note, children }: { step: number; title: string; note?: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <div role="group" aria-labelledby={id} className="space-y-4 border-t border-line pt-6 first:border-t-0 first:pt-0">
+      <div className="flex items-start gap-3">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-extrabold text-sand" aria-hidden>{step}</span>
+        <div className="min-w-0 pt-0.5">
+          <h3 id={id} className="font-display text-base font-bold leading-6 text-ink">{title}</h3>
+          {note && <p className="text-xs font-semibold text-slate">{note}</p>}
+        </div>
+      </div>
+      {children}
     </div>
   )
 }
@@ -96,12 +136,12 @@ export function LoginForm({ next }: { next?: string }) {
     <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
       {message && <FormError>{message}</FormError>}
       <TextField label="Email" name="email" type="email" autoComplete="email" error={errors.email} />
-      <TextField label="Password" name="password" type="password" autoComplete="current-password" error={errors.password} />
+      <PasswordField label="Password" name="password" autoComplete="current-password" error={errors.password} />
       <CheckboxField name="remember">Keep me signed in on this device for 30 days</CheckboxField>
       <SubmitButton busy={busy}>Sign in</SubmitButton>
       <div className="flex flex-wrap justify-between gap-3 text-sm">
         <a href="/academy/forgot-password" className={linkClass}>Forgot your password?</a>
-        <a href={`/academy/register${next ? `?next=${encodeURIComponent(safeNext(next))}` : ''}`} className={linkClass}>Create an account</a>
+        <span className="text-slate">New here? <a href={`/academy/register${next ? `?next=${encodeURIComponent(safeNext(next))}` : ''}`} className={linkClass}>Create an account</a></span>
       </div>
     </form>
   )
@@ -173,26 +213,31 @@ export function RegisterForm({ next }: { next?: string }) {
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+    <form ref={formRef} onSubmit={submit} noValidate className="space-y-6" aria-busy={busy}>
       {message && <FormError>{message}</FormError>}
-      <TextField label="Full name" name="fullName" autoComplete="name" maxLength={120} error={errors.fullName || undefined} />
-      <TextField label="Email" name="email" type="email" autoComplete="email" maxLength={254} error={errors.email || undefined} />
-      <TextField label="Password" name="password" type="password" autoComplete="new-password" maxLength={256} hint={PASSWORD_HINT} error={errors.password || undefined} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone || undefined} />
-        <TextField label="Date of birth" name="dateOfBirth" type="date" optional error={errors.dateOfBirth || undefined} />
-      </div>
-      <TextField label="City" name="city" autoComplete="address-level2" maxLength={120} optional error={errors.city || undefined} />
-      <fieldset className="space-y-4 rounded-2xl border border-line p-4">
-        <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate">Emergency contact <span className="font-semibold normal-case tracking-normal">(optional)</span></legend>
+      <FormSection step={1} title="Your account">
+        <TextField label="Full name" name="fullName" autoComplete="name" maxLength={120} error={errors.fullName || undefined} />
+        <TextField label="Email" name="email" type="email" autoComplete="email" maxLength={254} error={errors.email || undefined} />
+        <PasswordField label="Password" name="password" autoComplete="new-password" maxLength={256} hint={PASSWORD_HINT} error={errors.password || undefined} />
+      </FormSection>
+      <FormSection step={2} title="About you" note="Optional">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone || undefined} />
+          <DateOfBirthField label="Date of birth" name="dateOfBirth" optional error={errors.dateOfBirth || undefined} />
+        </div>
+        <TextField label="City" name="city" autoComplete="address-level2" maxLength={120} optional error={errors.city || undefined} />
+      </FormSection>
+      <FormSection step={3} title="Emergency contact" note="Optional · you can add it when you enrol">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Name" name="emergencyName" maxLength={120} error={errors.emergencyName || undefined} />
           <TextField label="Phone" name="emergencyPhone" type="tel" error={errors.emergencyPhone || undefined} />
         </div>
-      </fieldset>
-      <CheckboxField name="marketingOptIn">Send me Academy news and course dates by email. <span className="text-slate">Optional; unsubscribe any time.</span></CheckboxField>
-      <SubmitButton busy={busy}>Create account</SubmitButton>
-      <p className="text-sm text-slate">Already have an account? <a href={`/academy/login${next ? `?next=${encodeURIComponent(safeNext(next))}` : ''}`} className={linkClass}>Sign in</a></p>
+      </FormSection>
+      <div className="space-y-4 border-t border-line pt-6">
+        <CheckboxField name="marketingOptIn">Send me Academy news and course dates by email. <span className="text-slate">Optional; unsubscribe any time.</span></CheckboxField>
+        <SubmitButton busy={busy}>Create account</SubmitButton>
+        <p className="text-center text-sm text-slate">Already have an account? <a href={`/academy/login${next ? `?next=${encodeURIComponent(safeNext(next))}` : ''}`} className={linkClass}>Sign in</a></p>
+      </div>
     </form>
   )
 }
@@ -279,7 +324,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
       {message && <FormError>{message}</FormError>}
-      <TextField label="New password" name="newPassword" type="password" autoComplete="new-password" maxLength={256} hint={PASSWORD_HINT} error={error || undefined} />
+      <PasswordField label="New password" name="newPassword" autoComplete="new-password" maxLength={256} hint={PASSWORD_HINT} error={error || undefined} />
       <SubmitButton busy={busy}>Change password</SubmitButton>
     </form>
   )

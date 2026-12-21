@@ -9,10 +9,18 @@ export type BookingContact = {
   phone: string
 }
 
+/**
+ * How the guest pays online: the configured deposit, or the whole booking total. Chosen once when the booking is
+ * created and fixed afterwards; the server works out the amount for either.
+ */
+export type PaymentOption = 'deposit' | 'full'
+
 /** POST /bookings. Amounts are never sent: the server prices the booking. Needs an `Idempotency-Key` header. */
 export type CreateBookingBody = {
   sessionId: string
   seats: number
+  /** Default on the server: 'deposit'. */
+  paymentOption?: PaymentOption
   contact: BookingContact
   termsAccepted: true
   termsVersion?: string
@@ -22,6 +30,8 @@ export type CreateBookingBody = {
 export type CreateGroupBody = {
   items: { sessionId: string; seats: number }[]
   contact: BookingContact
+  /** One choice for the whole group, paid with one Razorpay order. Default on the server: 'deposit'. */
+  paymentOption?: PaymentOption
   termsAccepted: true
   termsVersion?: string
 }
@@ -48,6 +58,8 @@ export type GuestBooking = {
     balanceMinor: string
     amountDueNowMinor: string
   }
+  /** Absent from an API that predates the option (then it is a deposit booking). */
+  paymentOption?: PaymentOption
   contact: BookingContact
   createdAt: string
   confirmedAt: string | null
@@ -62,7 +74,8 @@ export type CreatedGroup = {
   /** e.g. BPG-… ; pay the whole group with POST /payments/order { groupReference } */
   groupReference: string
   bookings: GuestBooking[]
-  amounts: { currency: string; totalMinor: string; depositMinor: string; amountPaidMinor: string }
+  amounts: { currency: string; totalMinor: string; depositMinor: string; amountPaidMinor: string; amountDueNowMinor?: string }
+  paymentOption?: PaymentOption
   accessToken: string
 }
 
@@ -92,7 +105,7 @@ export type PaymentOrder = {
     prefill: { name: string; email: string; contact: string }
     notes: { bookingReference?: string; groupReference?: string }
   }
-  booking?: { reference: string; status: BookingStatus; paymentStatus: PaymentStatus; holdExpiresAt: string; amounts: { currency: string; totalMinor: string; depositMinor: string } }
+  booking?: { reference: string; status: BookingStatus; paymentStatus: PaymentStatus; holdExpiresAt: string; paymentOption?: PaymentOption; amounts: { currency: string; totalMinor: string; depositMinor: string; amountDueNowMinor?: string } }
   group?: { groupReference: string; bookings: GuestBooking[] }
 }
 

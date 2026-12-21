@@ -61,6 +61,8 @@ export type ApiAcademyCourse = {
   groupEnrolment: boolean
   enquiryHref: string | null
   details: ApiCourseDetails
+  /** Cover photo uploaded in the admin panel (S3 URL, possibly short-lived); null or absent when none. */
+  coverImage?: { url: string; alt: string; width: number; height: number } | null
   metaTitle: string | null
   metaDescription: string | null
   category: { slug: string; name: string }

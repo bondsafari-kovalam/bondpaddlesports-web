@@ -2,10 +2,8 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { AcademyShell } from '@/components/academy/academy-sections'
 import { AcademySubnav } from '@/components/academy/academy-nav'
-import { CourseStatusBadge, courseCategoryName } from '@/components/academy/course-card'
 import { CourseEnrolmentStepper } from '@/components/academy/enrolment'
-import { courseHref } from '@/lib/academy'
-import { RevealLines } from '@/components/motion/reveal'
+import { EnrolmentHero } from '@/components/academy/enrolment-hero'
 import { getAcademyCourse, getCourseSessions, getCourseSlugs } from '@/services/academy.service'
 
 type Props = { params: Promise<{ courseSlug: string }> }
@@ -29,16 +27,10 @@ export default async function EnrolmentPage({ params }: Props) {
   if (!course) notFound()
   return (
     <AcademyShell>
-      <section className="bg-ink pb-10 pt-32 text-white lg:pt-36">
-        <div className="mx-auto max-w-4xl px-5">
-          <a href={courseHref(course)} className="text-xs font-semibold text-white/70 hover:text-sand">← Back to {course.name}</a>
-          <p className="mt-6 text-xs font-extrabold uppercase tracking-[0.2em] text-teal-pale">Enrolment · {courseCategoryName(course)}</p>
-          <h1 className="mt-2 font-display text-4xl font-black sm:text-5xl"><RevealLines>{course.name}</RevealLines></h1>
-          <div className="mt-4"><CourseStatusBadge status={course.status} note={course.availabilityNote} /></div>
-        </div>
-      </section>
+      <EnrolmentHero course={course} sessions={sessions} />
       <AcademySubnav />
-      <section className="mx-auto max-w-4xl px-5 py-12 lg:py-16"><CourseEnrolmentStepper course={course} sessions={sessions} /></section>
+      <section className="mx-auto max-w-6xl px-5 py-10 lg:py-14">{/* Dates are only offered while the course takes online enrolment (not on request, launching soon or full). */}
+        <CourseEnrolmentStepper course={course} sessions={course.status === 'enrolment-open' ? sessions : []} /></section>
     </AcademyShell>
   )
 }

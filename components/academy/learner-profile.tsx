@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
-import { TextField, primaryButton } from '@/components/academy/form-kit'
+import { DateOfBirthField, TextField, primaryButton } from '@/components/academy/form-kit'
 import { toE164 } from '@/lib/phone'
 import { fieldErrors, learnerErrorMessage, learnerService } from '@/services/learner.service'
 import type { LearnerProfile, UpdateProfileBody } from '@/types/learner'
@@ -71,7 +71,7 @@ export function LearnerProfileForm({ profile, onSaved }: { profile: LearnerProfi
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Full name" name="fullName" autoComplete="name" maxLength={120} defaultValue={profile.fullName} error={errors.fullName || undefined} />
         <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional defaultValue={profile.phone ?? ''} error={errors.phone || undefined} />
-        <TextField label="Date of birth" name="dateOfBirth" type="date" optional defaultValue={profile.dateOfBirth ?? ''} error={errors.dateOfBirth || undefined} />
+        <DateOfBirthField label="Date of birth" name="dateOfBirth" optional defaultValue={profile.dateOfBirth ?? ''} error={errors.dateOfBirth || undefined} />
         <TextField label="City" name="city" autoComplete="address-level2" maxLength={120} optional defaultValue={profile.city ?? ''} error={errors.city || undefined} />
         <TextField label="Emergency contact name" name="emergencyName" optional maxLength={120} defaultValue={profile.emergencyContact?.name ?? ''} error={errors.emergencyName || undefined} />
         <TextField label="Emergency contact phone" name="emergencyPhone" type="tel" optional defaultValue={profile.emergencyContact?.phone ?? ''} error={errors.emergencyPhone || undefined} />
