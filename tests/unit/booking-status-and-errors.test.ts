@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { describe, it } from 'node:test'
 import { ApiError } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
-import { confirmationState, sumQuotes, type LineQuote } from '@/lib/booking-status'
+import { confirmationState, hasPaymentChoice, payNowMinor, sumQuotes, type LineQuote } from '@/lib/booking-status'
 import { bookingErrorMessage, quoteErrorMessage, rateLimitMessage, verificationFailureReason } from '@/services/booking.service'
 import type { ApiQuote } from '@/types/booking'
 
@@ -23,6 +23,23 @@ const quote = (overrides: Partial<ApiQuote> = {}): LineQuote => ({
     limits: { min: 1, max: 8 },
     ...overrides,
   },
+})
+
+describe('payNowMinor / hasPaymentChoice (amount shown for the chosen payment option)', () => {
+  const total = { totalMinor: '450000', depositMinor: '90000' }
+  it('shows the deposit for "deposit" and the whole total for "full"', () => {
+    assert.equal(hasPaymentChoice(total), true)
+    assert.equal(payNowMinor(total, 'deposit'), '90000')
+    assert.equal(payNowMinor(total, 'full'), '450000')
+  })
+  it('offers no choice when the deposit already is the total (a "full" deposit rule)', () => {
+    const whole = { totalMinor: '450000', depositMinor: '450000' }
+    assert.equal(hasPaymentChoice(whole), false)
+    assert.equal(payNowMinor(whole, 'deposit'), '450000')
+  })
+  it('compares exact minor units, not strings', () => {
+    assert.equal(hasPaymentChoice({ totalMinor: '100000', depositMinor: '90000' }), true)
+  })
 })
 
 describe('sumQuotes (booking totals come only from server quotes)', () => {

@@ -9,6 +9,7 @@
 import type { Availability, Session } from '@/lib/booking'
 import type { LocationImage } from '@/lib/locations'
 import { toE164 } from '@/lib/phone'
+import type { PaymentOption } from '@/types/booking'
 
 /** An activity or location slug as the API writes them (lowercase words joined by hyphens). */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -48,15 +49,18 @@ export type BookingDraft = {
   people: number
   picks: ActivityPick[]
   lead: LeadBooker
-  acceptedTerms: boolean
+  /** Pay the deposit or the full amount online; sent with the booking and fixed once it is created. */
+  paymentOption: PaymentOption
 }
 
-export type BookingStep = 'when' | 'activities' | 'times' | 'details'
+/**
+ * Two pages: the guest's details (contact, where, when, how many), then activities with their times and one
+ * Confirm. The booking terms are accepted by confirming (stated next to the button), so there is no extra click.
+ */
+export type BookingStep = 'details' | 'book'
 export const BOOKING_STEPS: { id: BookingStep; label: string }[] = [
-  { id: 'when', label: 'When & who' },
-  { id: 'activities', label: 'Activities' },
-  { id: 'times', label: 'Times & price' },
   { id: 'details', label: 'Your details' },
+  { id: 'book', label: 'Activities & book' },
 ]
 
 /** A smaller group can't have more people in an activity than are coming. */
@@ -112,7 +116,15 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
   const order = BOOKING_STEPS.findIndex((item) => item.id === step)
   const reaches = (target: BookingStep) => order >= BOOKING_STEPS.findIndex((item) => item.id === target)
 
-  if (reaches('when')) {
+  if (reaches('details')) {
+    const name = draft.lead.name.trim()
+    const email = draft.lead.email.trim()
+    if (!name) errors['lead-name'] = 'Enter your name.'
+    else if (context.live && name.length < 2) errors['lead-name'] = 'Enter your full name.'
+    else if (name.length > 80) errors['lead-name'] = 'Use 80 characters or fewer.'
+    if (context.live ? !toE164(draft.lead.phone) : !isPhone(draft.lead.phone.trim())) errors['lead-phone'] = context.live ? 'Enter a valid mobile number (with the country code if it isn’t Indian).' : 'Enter a valid WhatsApp number.'
+    if (context.live && !email) errors['lead-email'] = 'Enter your email: we send your booking confirmation there.'
+    else if (email && (!isEmail(email) || email.length > 254)) errors['lead-email'] = context.live ? 'Enter a valid email address.' : 'Enter a valid email address, or leave it empty.'
     if (!context.locations.includes(draft.locationSlug)) errors.location = 'Choose a location.'
     if (!draft.date) errors.date = 'Choose a date.'
     else if (context.today && draft.date < context.today) errors.date = 'Choose today or a later date.'
@@ -120,7 +132,7 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
     else if (draft.people > GROUP_SIZE.max) errors.people = `For more than ${GROUP_SIZE.max} people, message us on WhatsApp.`
   }
 
-  if (reaches('activities')) {
+  if (reaches('book')) {
     const offered = new Set(context.options.map((option) => option.slug))
     if (draft.picks.length === 0) errors.activities = 'Add at least one activity.'
     else if (draft.picks.some((pick) => !offered.has(pick.slug))) errors.activities = 'One of these activities isn’t offered at this location.'
@@ -133,9 +145,7 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
       else if (option?.minPeople !== undefined && pick.people < option.minPeople) errors[field] = option.minPeople > draft.people ? `${option.name} here needs at least ${people(option.minPeople)} per booking. Add more people, or message us.` : `${option.name} here needs at least ${people(option.minPeople)} per booking.`
       else if (option?.maxPeople !== undefined && pick.people > option.maxPeople) errors[field] = `${option.name} here takes at most ${people(option.maxPeople)} per booking. For a bigger group, message us.`
     }
-  }
-
-  if (reaches('times')) {
+    // Each activity's time is chosen on the same page, right under it.
     for (const pick of draft.picks) {
       const field = pickField(pick.slug, 'session')
       if (!pick.sessionId) {
@@ -150,27 +160,12 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
     }
   }
 
-  if (step === 'details') {
-    const name = draft.lead.name.trim()
-    const email = draft.lead.email.trim()
-    if (!name) errors['lead-name'] = 'Enter your name.'
-    else if (context.live && name.length < 2) errors['lead-name'] = 'Enter your full name.'
-    else if (name.length > 80) errors['lead-name'] = 'Use 80 characters or fewer.'
-    if (context.live ? !toE164(draft.lead.phone) : !isPhone(draft.lead.phone.trim())) errors['lead-phone'] = context.live ? 'Enter a valid mobile number (with the country code if it isn’t Indian).' : 'Enter a valid WhatsApp number.'
-    if (context.live && !email) errors['lead-email'] = 'Enter your email: we send your booking confirmation there.'
-    else if (email && (!isEmail(email) || email.length > 254)) errors['lead-email'] = context.live ? 'Enter a valid email address.' : 'Enter a valid email address, or leave it empty.'
-    if (!draft.acceptedTerms) errors.terms = 'Accept the booking terms to continue.'
-  }
-
   return errors
 }
 
 /** The step that owns a field, so the UI can send the guest back to fix it. */
 export function stepForError(key: string): BookingStep {
-  if (['location', 'date', 'people'].includes(key)) return 'when'
-  if (key.startsWith('lead-') || key === 'terms') return 'details'
-  if (key.endsWith('-session')) return 'times'
-  return 'activities'
+  return ['location', 'date', 'people'].includes(key) || key.startsWith('lead-') ? 'details' : 'book'
 }
 
 /** What a starter card (home, location or activity page) hands to the booking flow. */

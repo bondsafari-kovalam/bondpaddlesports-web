@@ -146,7 +146,14 @@ async function run() {
       await context.close()
     }
 
-    // /book: steps 1–2 come from the API (GET /locations, GET /locations/{slug}/activities, GET /availability/calendar).
+    // Page 1 of /book asks for the guest's contact details before Continue (test values only; nothing is booked).
+    const fillDetails = async (page) => {
+      await page.getByLabel('Your name').fill('QA Test')
+      await page.getByLabel('WhatsApp number').fill('98765 43210')
+      await page.getByLabel(/^Email/).fill('qa@example.test')
+    }
+
+    // /book: pages 1–2 come from the API (GET /locations, GET /locations/{slug}/activities, GET /availability/calendar).
     // The expected values are read from the API answers the page itself received, so no data is hard-coded here.
     for (const viewport of VIEWPORTS) {
       const { context, page, problems } = await newPage(browser, viewport)
@@ -158,7 +165,7 @@ async function run() {
         if (/\/api\/v1\/locations(\/[^/]+\/activities)?$/.test(url.pathname) && response.ok()) answers[url.pathname.replace(/^.*\/api\/v1/, '')] = (await response.json()).data
       })
       await page.goto(`${SITE}/book?location=kovalam&activity=kayaking&people=2`, { waitUntil: 'domcontentloaded' })
-      await page.getByRole('heading', { name: 'When are you coming?' }).waitFor({ timeout: 30000 })
+      await page.getByRole('heading', { name: 'Your details' }).waitFor({ timeout: 30000 })
       record(`${viewport.name} /book: no demo banner (live mode)`, (await page.getByText('Demonstration data.').count()) === 0)
       record(`${viewport.name} /book: starter link applied (kayaking added)`, (await page.getByText('Kayaking added').count()) === 1)
 
@@ -178,12 +185,17 @@ async function run() {
         record(`${viewport.name} /book dates: real data (no sessions) → says no times in the next 9 days`, (await page.getByText(/No times are open online in the next 9 days/).count()) === 1)
         record(`${viewport.name} /book dates: said once, not repeated for the chosen date`, (await page.getByText('No times are open online on this date.', { exact: false }).count()) === 0)
       }
+      record(`${viewport.name} /book step 1: contact fields are on page 1`, (await page.getByLabel('Your name').count()) === 1 && (await page.getByLabel('WhatsApp number').count()) === 1)
+      record(`${viewport.name} /book step 1: two pages only`, (await page.locator('nav[aria-label="Booking progress"] li').count()) === 2)
       record(`${viewport.name} /book step 1: no horizontal overflow`, await noHorizontalOverflow(page))
-      await shot(page, `${viewport.name}_book-when`)
+      await shot(page, `${viewport.name}_book-details`)
 
       const next = page.getByRole('button', { name: /^Continue/ })
       await next.click()
-      await page.getByRole('heading', { name: 'What would you like to do?' }).waitFor()
+      record(`${viewport.name} /book: Continue with empty contact details is blocked`, (await page.getByText('Enter your name.').count()) === 1 && (await page.getByRole('heading', { name: 'Your details' }).count()) === 1)
+      await fillDetails(page)
+      await next.click()
+      await page.getByRole('heading', { name: 'Choose & book' }).waitFor()
       // Step 2 rows = the API offerings at Kovalam, with their price, duration, minimum age and people limits.
       const rows = await page.locator('article h3').allInnerTexts()
       const kovalam = offered('kovalam')
@@ -198,16 +210,21 @@ async function run() {
       record(`${viewport.name} /book step 2: no built-in-only activity (Canoeing, Stand-up paddleboarding)`, !rows.some((name) => /canoe|paddleboard/i.test(name)))
       record(`${viewport.name} /book step 2: no horizontal overflow`, await noHorizontalOverflow(page))
       await shot(page, `${viewport.name}_book-activities`)
-      await next.click()
-      await page.getByRole('heading', { name: 'Pick a time for each' }).waitFor()
+      // Times are on the same page, under the added activity.
       await page.getByText(/No times are open online for kayaking on this date/).waitFor({ timeout: 15000 })
       record(`${viewport.name} /book times: real API → "no times open" for kayaking`, true)
       record(`${viewport.name} /book times: price bar asks to choose times`, (await page.getByText('Choose times').count()) >= 1)
       record(`${viewport.name} /book times: no horizontal overflow`, await noHorizontalOverflow(page))
       await shot(page, `${viewport.name}_book-times-empty`)
-      await next.click()
-      await page.getByText('Choose a time.').waitFor({ timeout: 5000 })
-      record(`${viewport.name} /book: Continue without a time is blocked ("Choose a time.")`, (await page.getByRole('heading', { name: 'Pick a time for each' }).count()) === 1)
+      record(`${viewport.name} /book: terms are accepted by confirming (no checkbox)`, (await page.locator('input[type="checkbox"]').count()) === 0 && (await page.getByText(/By confirming, you/).count()) === 1)
+      // Never press Confirm with a time chosen: that would create a real booking.
+      if ((await page.locator('button[aria-pressed="true"]', { hasText: /places/ }).count()) === 0) {
+        await page.getByRole('button', { name: /^Confirm/ }).click()
+        await page.getByText('Choose a time.').waitFor({ timeout: 5000 })
+        record(`${viewport.name} /book: Confirm without a time is blocked ("Choose a time.")`, (await page.getByRole('heading', { name: 'Choose & book' }).count()) === 1)
+      } else {
+        record(`${viewport.name} /book: a time is selected, Confirm not pressed (would book)`, true)
+      }
       record(`${viewport.name} /book: no page/console errors`, problems.length === 0, problems.join(' | '))
       await context.close()
     }
@@ -217,7 +234,7 @@ async function run() {
     {
       const { context, page, problems } = await newPage(browser, vp('mobile-360'))
       await page.goto(`${SITE}/book?location=kovalam&activity=kayaking&people=2`, { waitUntil: 'domcontentloaded' })
-      await page.getByRole('heading', { name: 'When are you coming?' }).waitFor({ timeout: 30000 })
+      await page.getByRole('heading', { name: 'Your details' }).waitFor({ timeout: 30000 })
       const others = page.locator('input[name="booking-location"]:not(:checked)')
       if (await others.count()) {
         const target = await others.first().evaluate((input) => input.closest('label')?.innerText.trim())
@@ -240,12 +257,12 @@ async function run() {
     {
       const { context, page, problems } = await newPage(browser, vp('desktop-1920'))
       await page.goto(`${SITE}/book?location=kovalam&activity=canoeing`, { waitUntil: 'domcontentloaded' })
-      await page.getByRole('heading', { name: 'When are you coming?' }).waitFor({ timeout: 30000 })
+      await page.getByRole('heading', { name: 'Your details' }).waitFor({ timeout: 30000 })
       record('desktop-1920 /book?activity=canoeing: says it isn’t bookable online here, adds nothing', (await page.getByText(/Canoeing isn’t bookable online at/).count()) === 1 && (await page.getByText('Canoeing added').count()) === 0)
       await page.goto(`${SITE}/book?location=muziris-north-paravur`, { waitUntil: 'domcontentloaded' })
       await page.evaluate(() => sessionStorage.clear())
       await page.reload({ waitUntil: 'domcontentloaded' })
-      await page.getByRole('heading', { name: 'When are you coming?' }).waitFor({ timeout: 30000 })
+      await page.getByRole('heading', { name: 'Your details' }).waitFor({ timeout: 30000 })
       record('desktop-1920 /book?location=muziris-north-paravur: says that location isn’t taking online bookings', (await page.getByText(/That location isn’t taking online bookings right now/).count()) === 1)
       record('desktop-1920 /book unbookable links: no page/console errors', problems.length === 0, problems.join(' | '))
       await context.close()
@@ -261,7 +278,7 @@ async function run() {
       await shot(page, 'mobile-360_book-catalogue-error')
       await page.unroute('**/api/v1/locations**')
       await page.getByRole('button', { name: 'Try again' }).click()
-      await page.getByRole('heading', { name: 'When are you coming?' }).waitFor({ timeout: 30000 })
+      await page.getByRole('heading', { name: 'Your details' }).waitFor({ timeout: 30000 })
       record('mobile-360 /book Try again: loads the API choices', true)
       record('mobile-360 /book catalogue outage: no page errors', problems.filter((problem) => problem.startsWith('pageerror')).length === 0, problems.join(' | '))
       await context.close()
@@ -277,15 +294,14 @@ async function run() {
       await context.close()
     }
 
-    // /book with GET /sessions failing: the times step offers a retry.
+    // /book with GET /sessions failing: page 2 offers a retry for the times.
     {
       const { context, page } = await newPage(browser, vp('mobile-390'))
       await page.route('**/api/v1/sessions?**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Simulated outage' } }) }))
       await page.goto(`${SITE}/book?location=kovalam&activity=kayaking`, { waitUntil: 'domcontentloaded' })
-      await page.getByRole('heading', { name: 'When are you coming?' }).waitFor({ timeout: 30000 })
-      const next = page.getByRole('button', { name: /^Continue/ })
-      await next.click()
-      await next.click()
+      await page.getByRole('heading', { name: 'Your details' }).waitFor({ timeout: 30000 })
+      await fillDetails(page)
+      await page.getByRole('button', { name: /^Continue/ }).click()
       await page.getByText('We couldn’t load times for this date.').waitFor({ timeout: 15000 })
       record('mobile-390 /book /sessions 503: "couldn’t load times" with Try again', (await page.getByRole('button', { name: 'Try again' }).count()) === 1)
       await shot(page, 'mobile-390_book-times-error')

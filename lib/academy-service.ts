@@ -17,7 +17,7 @@
 
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
-import { BALANCE_DUE_DAYS_BEFORE, depositEligible, type Course } from '@/lib/academy'
+import { BALANCE_DUE_DAYS_BEFORE, courseDeposit, type Course } from '@/lib/academy'
 import { toE164 } from '@/lib/phone'
 import { enquiryService } from '@/services/enquiry.service'
 import type { ApiCertificateCheck, CareerExperience, SchoolProgrammeInterest } from '@/types/academy'
@@ -62,15 +62,16 @@ export type PaymentOption = { id: 'full' | 'deposit'; label: string; payNow: num
 export function paymentOptions(course: Course, participants = 1): PaymentOption[] {
   const total = (course.price ?? 0) * participants
   const options: PaymentOption[] = [{ id: 'full', label: 'Pay in full', payNow: total, balance: 0, available: !!course.price }]
-  if (depositEligible(course)) {
-    const deposit = (course.depositAmount ?? 0) * participants
+  const advance = courseDeposit(course)
+  if (advance !== undefined) {
+    const deposit = advance * participants
     options.push({
       id: 'deposit',
-      label: 'Pay a deposit',
+      label: 'Pay an advance',
       payNow: deposit,
       balance: total - deposit,
-      available: !!course.depositAmount,
-      note: course.depositAmount ? `Balance due ${BALANCE_DUE_DAYS_BEFORE} days before the course.` : 'Deposit amount awaiting confirmation.',
+      available: true,
+      note: `Balance due ${BALANCE_DUE_DAYS_BEFORE} days before the course.`,
     })
   }
   return options

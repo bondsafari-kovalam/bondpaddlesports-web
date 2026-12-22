@@ -112,6 +112,18 @@ describe('POST /bookings and /bookings/group', { skip }, () => {
     assert.deepEqual(fields((await send({ ...body, termsAccepted: false })).body), ['body.termsAccepted'])
     assert.deepEqual(fields((await send({ items: [], contact: CONTACT, termsAccepted: true }, '/bookings/group')).body), ['body.items'])
   })
+  it('accepts paymentOption deposit or full on both endpoints (404 only because the session does not exist)', async () => {
+    const send = (json: unknown, path = '/bookings') => call(path, { method: 'POST', json, headers: { 'Idempotency-Key': crypto.randomUUID() } })
+    for (const paymentOption of ['deposit', 'full']) {
+      assert.equal((await send({ ...body, paymentOption })).status, 404, paymentOption)
+      assert.equal((await send({ items: [{ sessionId: UNKNOWN_SESSION, seats: 1 }], contact: CONTACT, termsAccepted: true, paymentOption }, '/bookings/group')).status, 404, paymentOption)
+    }
+  })
+  it('rejects an unknown paymentOption', async () => {
+    const send = (json: unknown, path = '/bookings') => call(path, { method: 'POST', json, headers: { 'Idempotency-Key': crypto.randomUUID() } })
+    assert.deepEqual(fields((await send({ ...body, paymentOption: 'half' })).body), ['body.paymentOption'])
+    assert.deepEqual(fields((await send({ items: [{ sessionId: UNKNOWN_SESSION, seats: 1 }], contact: CONTACT, termsAccepted: true, paymentOption: 'half' }, '/bookings/group')).body), ['body.paymentOption'])
+  })
 })
 
 describe('booking access (X-Booking-Token)', { skip }, () => {

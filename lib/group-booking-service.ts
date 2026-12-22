@@ -18,11 +18,11 @@ import { saveBookingAccess } from '@/lib/booking-token'
 import type { BookingDraft } from '@/lib/group-booking'
 import { toE164 } from '@/lib/phone'
 import { bookingErrorMessage, bookingService } from '@/services/booking.service'
-import type { BookingContact } from '@/types/booking'
+import type { BookingContact, PaymentOption } from '@/types/booking'
 
 export type LiveBookingBody =
-  | { kind: 'single'; sessionId: string; seats: number; contact: BookingContact }
-  | { kind: 'group'; items: { sessionId: string; seats: number }[]; contact: BookingContact }
+  | { kind: 'single'; sessionId: string; seats: number; contact: BookingContact; paymentOption: PaymentOption }
+  | { kind: 'group'; items: { sessionId: string; seats: number }[]; contact: BookingContact; paymentOption: PaymentOption }
 
 /** The request body for a validated draft. Throws if a pick has no session or the phone can't be read. */
 export function toLiveBookingBody(draft: BookingDraft): LiveBookingBody {
@@ -33,7 +33,9 @@ export function toLiveBookingBody(draft: BookingDraft): LiveBookingBody {
     if (!pick.sessionId) throw new Error(`No session chosen for ${pick.slug}`)
     return { sessionId: pick.sessionId, seats: pick.people }
   })
-  return items.length === 1 ? { kind: 'single', ...items[0], contact } : { kind: 'group', items, contact }
+  // Only the choice is sent; the server works out what it costs.
+  const paymentOption: PaymentOption = draft.paymentOption === 'full' ? 'full' : 'deposit'
+  return items.length === 1 ? { kind: 'single', ...items[0], contact, paymentOption } : { kind: 'group', items, contact, paymentOption }
 }
 
 /** What the booking page needs next: the reference to open (BPS-… or BPG-…) and how many bookings it holds. */
@@ -47,11 +49,11 @@ export async function submitGroupBooking(body: LiveBookingBody, idempotencyKey: 
   if (!BOOKING_ENGINE_CONNECTED) return { ok: false, reason: 'not-connected', message: 'Bookings are not connected to the booking engine yet.' }
   try {
     if (body.kind === 'single') {
-      const booking = await bookingService.create({ sessionId: body.sessionId, seats: body.seats, contact: body.contact, termsAccepted: true }, idempotencyKey)
+      const booking = await bookingService.create({ sessionId: body.sessionId, seats: body.seats, paymentOption: body.paymentOption, contact: body.contact, termsAccepted: true }, idempotencyKey)
       saveBookingAccess(booking.reference, booking.accessToken)
       return { ok: true, data: { reference: booking.reference, bookings: 1 } }
     }
-    const group = await bookingService.createGroup({ items: body.items, contact: body.contact, termsAccepted: true }, idempotencyKey)
+    const group = await bookingService.createGroup({ items: body.items, paymentOption: body.paymentOption, contact: body.contact, termsAccepted: true }, idempotencyKey)
     saveBookingAccess(
       group.groupReference,
       group.accessToken,

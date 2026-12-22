@@ -56,7 +56,7 @@ export default async function CareersPage() {
             <Briefcase className="size-8 text-sand" strokeWidth={1.4} aria-hidden />
             <p className="mt-6 text-xs text-white/60">Programme fee (2027 rate)</p>
             <p className="mt-1 font-display text-4xl font-bold text-sand">{programme?.price ? formatRupees(programme.price) : 'On enquiry'}</p>
-            <p className="mt-2 text-xs text-white/60">Tax inclusion to be confirmed. A deposit option applies to courses over ₹25,000 once the amount is configured.</p>
+            <p className="mt-2 text-xs text-white/60">Tax inclusion to be confirmed. Every course can be secured with an advance of at least 20%.</p>
             <a href="/academy/courses/bond-paddle-guide-programme" className="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-teal-pale">Programme details <ArrowRight className="ml-1 size-4" aria-hidden /></a>
           </div>
           <PartnerNote />

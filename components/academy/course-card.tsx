@@ -77,8 +77,27 @@ const coursePhotos: Partial<Record<string, BondPhoto>> = {
 /** Campus names for a course, e.g. "Kovalam, Muziris–Kochi". */
 const campusList = (course: Course) => course.campuses?.map((id) => CAMPUSES.find((campus) => campus.id === id)?.name ?? id).join(', ')
 
-/** Bond photo where one fits the course, otherwise a category illustration. */
+/**
+ * The picture for a course: the cover uploaded in the admin panel; else a Bond photo where one fits the course; else a
+ * category illustration (`illustrative`).
+ */
+export function courseImage(course: Course): { src: string; alt: string; illustrative: boolean } {
+  if (course.cover) return { ...course.cover, illustrative: false }
+  const photo = coursePhotos[course.slug]
+  // A category added in the admin panel has no illustration yet: use the general programmes one.
+  const visual = photo ?? categoryVisuals[course.category as keyof typeof categoryVisuals] ?? categoryVisuals.programmes
+  return { src: visual.src, alt: visual.alt, illustrative: !photo }
+}
+
+/** The cover uploaded in the admin panel; else a Bond photo where one fits the course; else a category illustration. */
 export function CourseVisual({ course, className = '' }: { course: Course; className?: string }) {
+  if (course.cover) {
+    return (
+      <div className={`group relative overflow-hidden bg-ink ${className}`} role="img" aria-label={course.cover.alt}>
+        <SmartImage src={course.cover.src} alt="" fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
+      </div>
+    )
+  }
   const photo = coursePhotos[course.slug]
   // A category added in the admin panel has no illustration yet: use the general programmes one.
   const visual = photo ?? categoryVisuals[course.category as keyof typeof categoryVisuals] ?? categoryVisuals.programmes
