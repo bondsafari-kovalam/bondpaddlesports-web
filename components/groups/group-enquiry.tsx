@@ -49,6 +49,7 @@ export function GroupEnquiryForm() {
   const { preset, choose } = useContext(EnquiryContext)
   const [today, setToday] = useState('')
   const [preferredDate, setPreferredDate] = useState('')
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
   useEffect(() => setToday(todayISO()), [])
 
   const location = GROUP_LOCATIONS.find((l) => l.slug === preset.location)

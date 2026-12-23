@@ -7,6 +7,7 @@ import { BrandMark } from '@/components/site/brand-mark'
 import { portalApiConfigured } from '@/lib/investor/api'
 import { getInvestorState } from '@/lib/investor/session'
 import { LoginForm } from './login-form'
+import Link from 'next/link'
 
 export const metadata: Metadata = { title: 'Sign in' }
 
@@ -31,7 +32,7 @@ export default async function InvestorLoginPage() {
           <BrandMark className="h-10 lg:h-11" />
           <span className="hidden text-xs font-extrabold uppercase tracking-[0.2em] text-teal-pale sm:block">Investor Portal</span>
         </div>
-        <a href="/" className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-ink ${focusRing}`}><ArrowLeft className="size-4" aria-hidden /><span className="hidden sm:inline">Back to the website</span><span className="sm:hidden">Website</span></a>
+        <Link href="/" className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-ink ${focusRing}`}><ArrowLeft className="size-4" aria-hidden /><span className="hidden sm:inline">Back to the website</span><span className="sm:hidden">Website</span></Link>
       </header>
 
       <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-5 px-5 py-5 sm:px-8 lg:grid-cols-[1fr_24rem] lg:gap-16 lg:py-8">

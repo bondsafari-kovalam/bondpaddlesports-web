@@ -1,4 +1,4 @@
-import { ApiError, api } from '@/lib/api/client'
+import { ApiError, WRITE_TIMEOUT_MS, api, isNoAnswer } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import type { ApiSuccess } from '@/types/api'
 import type {
@@ -9,6 +9,7 @@ import type {
   CreatedBooking,
   CreatedGroup,
   GuestBooking,
+  PublicCancellationPolicy,
   PaymentOrder,
   PaymentOrderBody,
   QuoteRequest,
@@ -17,6 +18,8 @@ import type {
 } from '@/types/booking'
 
 const token = (accessToken: string) => ({ headers: { 'X-Booking-Token': accessToken } })
+/** The token header with the longer write timeout (lib/api/client.ts). */
+const writeToken = (accessToken: string) => ({ ...token(accessToken), timeout: WRITE_TIMEOUT_MS })
 
 /**
  * Public bookings and payments, called from the browser (anonymous; a booking is then read, paid and cancelled
@@ -31,13 +34,13 @@ export const bookingService = {
 
   /** POST /bookings. Reuse `idempotencyKey` for a retry of the same body; it then returns the same booking. */
   create: async (body: CreateBookingBody, idempotencyKey: string) => {
-    const { data } = await api.post<ApiSuccess<CreatedBooking>>(endpoints.bookings.create(), body, { headers: { 'Idempotency-Key': idempotencyKey } })
+    const { data } = await api.post<ApiSuccess<CreatedBooking>>(endpoints.bookings.create(), body, { headers: { 'Idempotency-Key': idempotencyKey }, timeout: WRITE_TIMEOUT_MS })
     return data.data
   },
 
   /** POST /bookings/group: every item or none. */
   createGroup: async (body: CreateGroupBody, idempotencyKey: string) => {
-    const { data } = await api.post<ApiSuccess<CreatedGroup>>(endpoints.bookings.group(), body, { headers: { 'Idempotency-Key': idempotencyKey } })
+    const { data } = await api.post<ApiSuccess<CreatedGroup>>(endpoints.bookings.group(), body, { headers: { 'Idempotency-Key': idempotencyKey }, timeout: WRITE_TIMEOUT_MS })
     return data.data
   },
 
@@ -47,21 +50,27 @@ export const bookingService = {
     return data.data
   },
 
+  /** GET /bookings/cancellation-policy: the one policy, served by the API (no copy of its terms here). */
+  cancellationPolicy: async () => {
+    const { data } = await api.get<ApiSuccess<PublicCancellationPolicy>>(endpoints.bookings.cancellationPolicy())
+    return data.data
+  },
+
   /** POST /bookings/{reference}/cancel */
   cancel: async (reference: string, accessToken: string, reason?: string) => {
-    const { data } = await api.post<ApiSuccess<CancelResult>>(endpoints.bookings.cancel(reference), reason ? { reason } : {}, token(accessToken))
+    const { data } = await api.post<ApiSuccess<CancelResult>>(endpoints.bookings.cancel(reference), reason ? { reason } : {}, writeToken(accessToken))
     return data.data
   },
 
   /** POST /payments/order: the Razorpay order for the deposit (an open order is reused). */
   paymentOrder: async (body: PaymentOrderBody, accessToken: string) => {
-    const { data } = await api.post<ApiSuccess<PaymentOrder>>(endpoints.payments.order(), body, token(accessToken))
+    const { data } = await api.post<ApiSuccess<PaymentOrder>>(endpoints.payments.order(), body, writeToken(accessToken))
     return data.data
   },
 
   /** POST /payments/verify: safe to repeat. */
   verifyPayment: async (body: VerifyPaymentBody) => {
-    const { data } = await api.post<ApiSuccess<VerifyResult>>(endpoints.payments.verify(), body)
+    const { data } = await api.post<ApiSuccess<VerifyResult>>(endpoints.payments.verify(), body, { timeout: WRITE_TIMEOUT_MS })
     return data.data
   },
 }
@@ -102,6 +111,8 @@ export function failedPaymentReason(error: unknown): (typeof FAILED_PAYMENT_REAS
 export function bookingErrorMessage(error: unknown, seats?: number): string {
   const fallback = 'Something went wrong. Please try again.'
   if (!(error instanceof ApiError)) return fallback
+  // No answer: the booking or payment may already exist. Pressing the button again is safe (it returns the same one).
+  if (isNoAnswer(error)) return 'We didn’t get an answer from our booking system in time. Check your connection and try again: you won’t be booked or charged twice.'
   switch (error.code) {
     case 'SESSION_NOT_BOOKABLE':
       return 'This time is no longer available, please pick another.'

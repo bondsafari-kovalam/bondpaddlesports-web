@@ -7,6 +7,7 @@ import { SmartImage } from '@/components/site/smart-image'
 import { formatRupees, type Course } from '@/lib/academy'
 import { BOND_PHOTOS } from '@/lib/gallery'
 import { getAcademyCourse } from '@/services/academy.service'
+import Link from 'next/link'
 
 /** The course a sign-in or sign-up is on the way to, when `next` is an enrolment page; otherwise null. */
 export async function courseFromNext(next: string | undefined): Promise<Course | null> {
@@ -116,7 +117,7 @@ export function AuthShell({
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white/65">
               <li><a href="/academy" className="hover:text-sand">Academy</a></li><li aria-hidden>›</li>
-              {course && <><li><a href="/academy/courses" className="hover:text-sand">Courses</a></li><li aria-hidden>›</li></>}
+              {course && <><li><Link href="/academy/courses" className="hover:text-sand">Courses</Link></li><li aria-hidden>›</li></>}
               <li aria-current="page" className="text-white">{title}</li>
             </ol>
           </nav>

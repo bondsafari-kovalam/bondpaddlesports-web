@@ -25,6 +25,7 @@ import { RevealGroup } from '@/components/motion/reveal'
 import { ScrollRevealText } from '@/components/motion/scroll-story'
 import { FILMS } from '@/lib/media'
 import { getAcademyCatalogue, getCourseSessions, getFeaturedCourses } from '@/services/academy.service'
+import Link from 'next/link'
 
 const description = 'Bond Safari Academy: paddlesport courses in Kerala from first paddle to instructor, leader and coach pathways, the Bond Paddle Guide Programme and school programmes.'
 
@@ -54,7 +55,7 @@ export default async function AcademyPage() {
         video={FILMS.canoeing}
         title={<>From your first paddle<br />to your <span className="text-sand">future on the water.</span></>}
         description="Build confidence, develop your paddling skills and explore a pathway from learning the basics to leading experiences on the water."
-        actions={<><a href="/academy/courses" className={goldButton}>Explore courses <ArrowRight className="ml-2 size-4" aria-hidden /></a><a href="/academy/qualification-pathway" className={ghostButton}>Discover the pathway</a></>}
+        actions={<><Link href="/academy/courses" className={goldButton}>Explore courses <ArrowRight className="ml-2 size-4" aria-hidden /></Link><a href="/academy/qualification-pathway" className={ghostButton}>Discover the pathway</a></>}
       />
 
       <section className="mx-auto max-w-7xl px-5 py-28 lg:px-8 lg:py-40" aria-labelledby="intro">
@@ -65,7 +66,7 @@ export default async function AcademyPage() {
 
       <section className="border-t border-line px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="categories">
         <div className="mx-auto max-w-7xl">
-          <SectionHeading id="categories" eyebrow="Course categories" title="Four ways to learn." intro="Prices are the supplied 2027 rates; final payable amounts, including tax, are confirmed at enrolment." action={<a href="/academy/courses" className={linkArrow}>All courses <ArrowRight className="ml-1 size-4" aria-hidden /></a>} />
+          <SectionHeading id="categories" eyebrow="Course categories" title="Four ways to learn." intro="Prices are the supplied 2027 rates; final payable amounts, including tax, are confirmed at enrolment." action={<Link href="/academy/courses" className={linkArrow}>All courses <ArrowRight className="ml-1 size-4" aria-hidden /></Link>} />
           <RevealGroup className="mt-14 grid gap-x-10 gap-y-16 md:grid-cols-2">{categoryCards.map((card) => <CourseCategoryCard key={card.category.id} category={card.category} courses={card.courses} />)}</RevealGroup>
         </div>
       </section>
@@ -79,7 +80,7 @@ export default async function AcademyPage() {
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="featured">
-        <SectionHeading id="featured" eyebrow="Featured courses" title="Start where you are." action={<a href="/academy/courses" className={linkArrow}>Browse the catalogue <ArrowRight className="ml-1 size-4" aria-hidden /></a>} />
+        <SectionHeading id="featured" eyebrow="Featured courses" title="Start where you are." action={<Link href="/academy/courses" className={linkArrow}>Browse the catalogue <ArrowRight className="ml-1 size-4" aria-hidden /></Link>} />
         <div className="mt-12"><FeaturedCourses courses={featured} /></div>
       </section>
 

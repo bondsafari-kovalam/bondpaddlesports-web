@@ -1,4 +1,4 @@
-import { getActivity, type Activity, type LocationOffer } from '@/lib/activities'
+import { getActivity, type LocationOffer } from '@/lib/activities'
 import { groupSizeLabel, toActivity } from '@/lib/mappers/activity.mapper'
 import type { ApiActivity } from '@/types/activity'
 import {
@@ -15,7 +15,6 @@ import {
   locations as builtInLocations,
 } from '@/lib/locations'
 import type {
-  ApiDifficulty,
   ApiImage,
   ApiWaterType,
   DecimalString,
@@ -41,13 +40,6 @@ const STATUS: Record<OperatingStatus, LocationStatus> = {
 }
 
 const WATER: Record<ApiWaterType, WaterType> = { sea: 'Sea', backwater: 'Backwater', lake: 'Lake', river: 'River' }
-
-const SKILL: Record<ApiDifficulty, Activity['skillLevel']> = {
-  all_levels: 'All levels',
-  beginner: 'Beginner',
-  intermediate: 'Intermediate',
-  advanced: 'Advanced',
-}
 
 const VISITOR_INFO_KEYS: (keyof VisitorInfo)[] = [
   'ageRequirement', 'swimmingRequirement', 'fitnessRequirement', 'healthRequirements', 'whatToBring', 'included',

@@ -8,6 +8,7 @@ import {
 } from '@/lib/investor/network-data'
 import { PROJECTIONS, PROJECTION_YEARS } from '@/lib/investor/round-data'
 import { requireInvestorSession } from '@/lib/investor/session'
+import Link from 'next/link'
 
 export const metadata: Metadata = { title: 'Expansion network' }
 
@@ -245,7 +246,7 @@ export default async function InvestorNetwork() {
           <h3 className="mt-6 font-display text-lg font-bold">Differences from the round deck</h3>
           <p className="mt-1 text-sm text-slate">The deck’s figures stand until these are reconciled by the Bond team.</p>
           <ul className="mt-4 space-y-2 text-sm leading-6 text-slate-strong">{NETWORK_DISCREPANCIES.map((d) => <li key={d} className="flex gap-2.5"><AlertTriangle className="mt-1 size-3.5 shrink-0 text-sand-ink" aria-hidden />{d}</li>)}</ul>
-          <a href="/investor/documents" className={`${link} mt-4`}>Document library <ArrowRight className="size-4" aria-hidden /></a>
+          <Link href="/investor/documents" className={`${link} mt-4`}>Document library <ArrowRight className="size-4" aria-hidden /></Link>
         </PortalSection>
       </div>
     </>

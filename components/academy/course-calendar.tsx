@@ -31,6 +31,7 @@ export function CourseCalendar({ sessions: allSessions, courses, categories }: {
   // The current month is read after mount so server and browser time zones can't disagree.
   useEffect(() => {
     const now = new Date()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
     setCursor({ year: now.getFullYear(), month: now.getMonth() })
   }, [])
 

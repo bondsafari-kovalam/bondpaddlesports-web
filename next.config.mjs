@@ -1,3 +1,15 @@
+import { resolveSiteUrl } from './lib/site-url.mjs'
+import { securityHeaders } from './lib/security-headers.mjs'
+
+const isDev = process.env.NODE_ENV !== 'production'
+
+// W-001: a production build without a valid NEXT_PUBLIC_SITE_URL stops here, before any page is rendered.
+resolveSiteUrl({ value: process.env.NEXT_PUBLIC_SITE_URL, nodeEnv: process.env.NODE_ENV, vercelEnv: process.env.VERCEL_ENV })
+
+// W-002: CSP and the other security headers (lib/security-headers.mjs), for every route.
+const security = securityHeaders({ isDev, apiUrl: process.env.NEXT_PUBLIC_BOND_API_URL, mediaOriginsValue: process.env.MEDIA_ORIGINS })
+for (const warning of security.warnings) console.warn(`[security-headers] ${warning}`)
+
 /** @type {import('next').NextConfig} */
 
 // Public media isn't content-hashed, so it is cached for a week with background revalidation rather
@@ -6,9 +18,7 @@ const mediaCache = 'public, max-age=604800, stale-while-revalidate=86400'
 const investorHeaders = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }, { key: 'Cache-Control', value: 'private, no-store' }]
 
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  poweredByHeader: false,
   images: {
     // Responsive AVIF/WebP via next/image. Unsplash stand-ins are optimised too until Bond photography replaces them.
     formats: ['image/avif', 'image/webp'],
@@ -32,6 +42,7 @@ const nextConfig = {
   },
   async headers() {
     return [
+      { source: '/:path*', headers: security.headers },
       // The investor portal is private: keep it out of search results and shared caches.
       // The reader's file route is left out: it sets its own headers so a browser can revalidate it (304) instead of re-downloading.
       { source: '/investor', headers: investorHeaders },

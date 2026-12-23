@@ -16,6 +16,7 @@ import {
 } from '@/lib/academy'
 import { IS_DEV } from '@/lib/site'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
+import Link from 'next/link'
 
 const pendingText = 'Pending confirmation'
 
@@ -26,9 +27,9 @@ export function CourseDetailHero({ course }: { course: Course }) {
         <div>
           <nav aria-label="Breadcrumb" className="mb-8">
             <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white/70">
-              <li><a href="/" className="hover:text-sand">Home</a></li><li aria-hidden>›</li>
+              <li><Link href="/" className="hover:text-sand">Home</Link></li><li aria-hidden>›</li>
               <li><a href="/academy" className="hover:text-sand">Academy</a></li><li aria-hidden>›</li>
-              <li><a href="/academy/courses" className="hover:text-sand">Courses</a></li><li aria-hidden>›</li>
+              <li><Link href="/academy/courses" className="hover:text-sand">Courses</Link></li><li aria-hidden>›</li>
               <li aria-current="page" className="text-white">{course.name}</li>
             </ol>
           </nav>

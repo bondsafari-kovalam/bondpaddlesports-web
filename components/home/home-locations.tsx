@@ -3,6 +3,7 @@ import { ParallaxImage, Reveal, RevealLines } from '@/components/motion/reveal'
 import { toPrice } from '@/lib/mappers/location.mapper'
 import { locationService } from '@/services/location.service'
 import type { LocationSummary } from '@/types/location'
+import Link from 'next/link'
 
 type LocationCard = {
   name: string
@@ -74,7 +75,7 @@ export async function HomeLocations() {
           <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Go somewhere good</p>
           <h2 className="mt-3 max-w-xl font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Water has a way<br />of changing everything.</RevealLines></h2>
         </div>
-        <a href="/locations" className="text-sm font-bold text-teal">View all locations <ArrowRight className="ml-1 inline size-4" /></a>
+        <Link href="/locations" className="text-sm font-bold text-teal">View all locations <ArrowRight className="ml-1 inline size-4" /></Link>
       </div>
 
       {cards.length === 0 ? (

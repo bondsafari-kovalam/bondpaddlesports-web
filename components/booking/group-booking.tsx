@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from
 import Image from 'next/image'
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Info, Loader2, MapPin, Phone, Plus, RotateCcw, Users } from 'lucide-react'
 import { Stepper, openPicker } from '@/components/booking/stepper'
+import { CancellationPolicySummary } from '@/components/booking/cancellation-policy-summary'
 import { DemoBanner, TextField } from '@/components/academy/form-kit'
 import { focusRing } from '@/components/locations/primitives'
 import { EMPTY_ATTRIBUTION, attributionNote, captureAttribution, readAttribution } from '@/lib/attribution'
@@ -174,6 +175,7 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
     const now = todayISO()
     setToday(now)
     if (!allLocations.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
       setHydrated(true)
       return
     }
@@ -263,7 +265,7 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
   function goBack() {
     if (stepIndex > 0) return goTo(stepIndex - 1)
     if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) window.history.back()
-    else window.location.href = '/'
+    else window.location.assign(new URL('/', window.location.origin))
   }
 
   async function changeLocation(slug: string) {
@@ -307,7 +309,7 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
         // The booking now exists and holds its seats: the draft is done, and payment happens on the booking page.
         clearSubmission()
         try { sessionStorage.removeItem(STORAGE_KEY) } catch {}
-        window.location.assign(`/booking/${encodeURIComponent(result.data.reference)}?pay=1`)
+        window.location.assign(new URL(`/booking/${encodeURIComponent(result.data.reference)}?pay=1`, window.location.origin))
         return
       }
       setSubmitState(result.reason === 'not-connected' ? 'not-connected' : 'error')
@@ -352,7 +354,6 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
     return <p className="rounded-3xl bg-white p-8 text-sm text-slate-strong">No location is taking bookings right now. <a href={ROUTES.contact} className="font-semibold text-teal hover:underline">Contact us</a> and our team will help you plan your paddle.</p>
   }
 
-  const added = (slug: string) => draft.picks.some((pick) => pick.slug === slug)
   const lastStep = stepIndex === BOOKING_STEPS.length - 1
 
   return (
@@ -408,7 +409,7 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
                       <p className="font-display text-xl font-bold" id="group-size-label">How many people in your group?</p>
                       <p className="mt-1 text-sm text-teal-strong">Everyone coming, even if they don’t join every activity</p>
                     </div>
-                    <div role="group" aria-labelledby="group-size-label" aria-invalid={!!errors.people}>
+                    <div role="group" aria-labelledby="group-size-label">
                       <Stepper large label="People" value={draft.people} onChange={(people) => dispatch({ type: 'people', people })} min={GROUP_SIZE.min} max={GROUP_SIZE.max} />
                     </div>
                   </div>
@@ -461,6 +462,7 @@ export function GroupBooking({ start }: { start?: BookingStart }) {
                 {live && liveTotal && payNow && (
                   <p className="flex gap-3 rounded-2xl bg-mist p-4 text-sm leading-6 text-slate-strong"><Info className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden /><span>Confirm holds your places for {liveTotal.holdMinutes} minutes while you pay the {payingInFull ? 'full amount' : 'deposit'} of <strong className="text-ink">{formatMinor(payNow, liveTotal.currency)}</strong> securely with Razorpay.</span></p>
                 )}
+                <CancellationPolicySummary />
                 <p className="text-xs leading-5 text-slate">{draft.people > 1 ? 'By confirming, you book for your whole group and accept the booking terms, waivers and cancellation policy on their behalf.' : 'By confirming, you accept the booking terms, waiver and cancellation policy.'}</p>
                 {submitState === 'not-connected' && (
                   <p role="status" className="flex gap-3 rounded-2xl bg-mist p-4 text-sm leading-6 text-slate-strong"><Info className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden /><span><strong className="text-ink">Demo preview: no booking was created and no payment was taken.</strong> Once the booking engine is connected, this creates one booking for your group with all {quote.lines.length === 1 ? 'its activity' : `${quote.lines.length} activities`}, and we confirm the times on WhatsApp.</span></p>
@@ -663,7 +665,7 @@ function ActivityRow({ option, groupSize, joining, error, onAdd, onRemove, onJoi
         </button>
       </div>
       {isAdded && groupSize > 1 && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-paper-bright px-4 py-2.5" role="group" aria-label={`People joining ${option.name}`} aria-invalid={!!error}>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-paper-bright px-4 py-2.5" role="group" aria-label={`People joining ${option.name}`}>
           <p className="text-sm text-slate-strong">How many of your group join?<span className="block text-xs text-slate">{joining === groupSize ? 'Everyone' : `${joining} of ${groupSize}`}</span></p>
           <Stepper label={`People joining ${option.name}`} value={joining} onChange={onJoining} min={limits.min} max={limits.max} />
         </div>

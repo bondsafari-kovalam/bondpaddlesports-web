@@ -3,6 +3,7 @@ import { CourseStatusBadge, courseCategoryName, courseImage } from '@/components
 import { RevealLines } from '@/components/motion/reveal'
 import { SmartImage } from '@/components/site/smart-image'
 import { CAMPUSES, courseHref, formatRupees, type Course, type CourseSession } from '@/lib/academy'
+import Link from 'next/link'
 
 function Fact({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
@@ -52,7 +53,7 @@ export function EnrolmentHero({ course, sessions }: { course: Course; sessions: 
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white/65">
             <li><a href="/academy" className="hover:text-sand">Academy</a></li><li aria-hidden>›</li>
-            <li><a href="/academy/courses" className="hover:text-sand">Courses</a></li><li aria-hidden>›</li>
+            <li><Link href="/academy/courses" className="hover:text-sand">Courses</Link></li><li aria-hidden>›</li>
             <li><a href={courseHref(course)} className="hover:text-sand">{course.name}</a></li><li aria-hidden>›</li>
             <li aria-current="page" className="text-white">Enrol</li>
           </ol>

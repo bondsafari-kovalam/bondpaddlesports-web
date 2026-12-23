@@ -106,6 +106,7 @@ export function useLiveSessions(location: string | undefined, date: string, enab
   useEffect(() => {
     if (!key || !location) return
     let active = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state at once when the request inputs change; the request itself is async
     setState((current) => ({ key, status: 'loading', sessions: current.key === key ? current.sessions : [] }))
     sessionService
       .list({ location, from: date, to: date, limit: DAY_LIMIT })
@@ -133,7 +134,8 @@ export function useLiveQuotes(lines: { slug: string; sessionId: string; people: 
   useEffect(() => {
     if (!signature) return
     let active = true
-    setQuotes((current) => ({ signature, values: Object.fromEntries(wanted.map((line) => [line.slug, { status: 'loading' } as LineQuote])) }))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state at once when the request inputs change; the request itself is async
+    setQuotes(() => ({ signature, values: Object.fromEntries(wanted.map((line) => [line.slug, { status: 'loading' } as LineQuote])) }))
     const timer = setTimeout(() => {
       for (const line of wanted) {
         bookingService
@@ -153,6 +155,7 @@ export function useLiveQuotes(lines: { slug: string; sessionId: string; people: 
       clearTimeout(timer)
     }
     // `wanted` is fully described by `signature`.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `wanted` is fully described by `signature` (see the comment above)
   }, [signature])
 
   return signature && quotes.signature === signature ? quotes.values : Object.fromEntries(wanted.map((line) => [line.slug, { status: 'loading' } as LineQuote]))

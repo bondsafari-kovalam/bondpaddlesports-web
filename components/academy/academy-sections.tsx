@@ -11,6 +11,7 @@ import { SiteHeader } from '@/components/site/site-header'
 import { CAMPUSES, PARTNER_STATEMENT, courseHref, courseStatusLabel, formatRupees, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
 import type { Film } from '@/lib/media'
+import Link from 'next/link'
 
 export const goldButton = `inline-flex min-h-12 items-center justify-center rounded-full bg-sand px-7 text-sm font-semibold text-ink transition hover:bg-white ${focusRing}`
 export const ghostButton = `inline-flex min-h-12 items-center justify-center rounded-full border border-white/40 px-7 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-ink ${focusRing}`
@@ -266,7 +267,7 @@ export function AcademyFinalCTA() {
           <h2 className="mt-3 max-w-2xl font-display text-4xl font-black tracking-tight sm:text-6xl"><RevealLines>Ready to take<br />your next step?</RevealLines></h2>
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href="/academy/courses" className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-7 text-sm font-semibold text-white transition hover:bg-ink-soft ${focusRing}`}>Explore courses <ArrowRight className="size-4" aria-hidden /></a>
+          <Link href="/academy/courses" className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-7 text-sm font-semibold text-white transition hover:bg-ink-soft ${focusRing}`}>Explore courses <ArrowRight className="size-4" aria-hidden /></Link>
           <a href="/academy/qualification-pathway" className={`inline-flex min-h-12 items-center rounded-full border border-ink/30 px-7 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Find your pathway</a>
           <a href="/academy#contact" className={`inline-flex min-h-12 items-center rounded-full border border-ink/30 px-7 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Contact the Academy</a>
         </div>

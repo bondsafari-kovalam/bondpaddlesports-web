@@ -56,6 +56,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
     setItems(read<CartItem[]>(CART_KEY, []))
     setDemoState(read<boolean>(DEMO_KEY, false))
     setHydrated(true)

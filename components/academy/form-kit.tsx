@@ -55,6 +55,7 @@ export function DateOfBirthField(props: Omit<FieldProps, 'children'> & Omit<Inpu
   const [today, setToday] = useState<string>()
   useEffect(() => {
     const now = new Date()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
     setToday(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`)
   }, [])
   return <TextField {...props} type="date" min="1920-01-01" max={today} autoComplete="bday" />

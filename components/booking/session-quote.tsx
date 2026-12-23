@@ -35,6 +35,7 @@ export function SessionQuote({ session }: { session: ApiSession }) {
 
   useEffect(() => {
     let active = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state at once when the request inputs change; the request itself is async
     setState({ status: 'loading' })
     const timer = setTimeout(() => {
       bookingService

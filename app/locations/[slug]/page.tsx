@@ -25,6 +25,7 @@ import { getLocationDetail, locationService } from '@/services/location.service'
 import type { LocationDetail } from '@/types/location'
 import { SITE_NAME, SITE_URL } from '@/lib/site'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
+import Link from 'next/link'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -161,7 +162,7 @@ export default async function LocationPage({ params }: Props) {
           <div className="mx-auto max-w-7xl">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Keep exploring</p><h2 id="more-locations" className="mt-3 font-display text-3xl font-black sm:text-4xl"><RevealLines>More places to paddle</RevealLines></h2></div>
-              <a href="/locations" className="text-sm font-bold text-teal">All locations →</a>
+              <Link href="/locations" className="text-sm font-bold text-teal">All locations →</Link>
             </div>
             <RevealGroup className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{others.map((other) => <LocationCard key={other.slug} location={other} />)}</RevealGroup>
           </div>

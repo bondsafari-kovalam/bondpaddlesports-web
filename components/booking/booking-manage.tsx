@@ -122,6 +122,7 @@ export function BookingManage({ reference }: { reference: string }) {
       window.history.replaceState(null, '', url)
     }
     const saved = readBookingToken(reference)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the access token lives in localStorage, which only exists after mount
     setToken(saved)
     if (!saved) {
       setLoad({ status: 'no-access' })
@@ -316,6 +317,7 @@ function BookingCard({ booking, cancelling, onCancel }: { booking: GuestBooking;
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
   const status = STATUS[booking.status]
+  // eslint-disable-next-line react-hooks/purity -- whether the session has started is re-read on each render; the API refuses a late cancellation anyway
   const started = booking.session.startsAt ? new Date(booking.session.startsAt).getTime() <= Date.now() : false
   const cancellable = booking.status === 'pending_payment' || (booking.status === 'confirmed' && !started)
   const { amounts } = booking

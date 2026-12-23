@@ -6,6 +6,7 @@ import { courseHref, type Course, type QualificationLevelInfo, type WATER_ENVIRO
 import { RevealGroup } from '@/components/motion/reveal'
 import { HERO_IMAGES } from '@/lib/hero-images'
 import { getAcademyCatalogue, getAcademyReferenceData } from '@/services/academy.service'
+import Link from 'next/link'
 
 const description = 'The Bond Safari Academy qualification pathway: Try, Learn, Qualify, Lead, Coach, Tutor. Personal Awards, Instructor, Leader, Coach and Tutor levels explained.'
 
@@ -64,7 +65,7 @@ export default async function PathwayPage() {
         eyebrow="Qualification pathway"
         title={<>One journey.<br /><span className="text-sand">Many possibilities.</span></>}
         description="Discover how paddlesport learning can progress from personal skills to instruction, leadership, coaching and tutoring."
-        actions={<a href="/academy/courses" className={goldButton}>Explore courses <ArrowRight className="ml-2 size-4" aria-hidden /></a>}
+        actions={<Link href="/academy/courses" className={goldButton}>Explore courses <ArrowRight className="ml-2 size-4" aria-hidden /></Link>}
         breadcrumb={[{ label: 'Home', href: '/' }, { label: 'Academy', href: '/academy' }, { label: 'Qualification pathway' }]}
       />
 
@@ -112,7 +113,7 @@ export default async function PathwayPage() {
 
       <section className="mx-auto max-w-7xl space-y-6 px-5 py-20 lg:px-8">
         <PartnerNote />
-        <a href="/academy/courses" className={goldButton}>Explore all courses <ArrowRight className="ml-2 size-4" aria-hidden /></a>
+        <Link href="/academy/courses" className={goldButton}>Explore all courses <ArrowRight className="ml-2 size-4" aria-hidden /></Link>
       </section>
       <AcademyFinalCTA />
     </AcademyShell>

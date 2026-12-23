@@ -3,6 +3,7 @@ import { PageIntro } from '@/components/investor/portal-ui'
 import { ReportLibrary } from '@/components/investor/preview/report-library'
 import { portalReports } from '@/lib/investor/api'
 import { requireInvestorSession } from '@/lib/investor/session'
+import Link from 'next/link'
 
 export const metadata: Metadata = { title: 'Reports' }
 
@@ -13,7 +14,7 @@ export default async function ReportsPage() {
   return (
     <>
       <PageIntro eyebrow="Documents & reports" title="Business reports">
-        <p>Monthly and weekly business reports, financial statements, booking reports and company documents. Open them here or download a copy. The round documents are under <a href="/investor/documents" className="font-semibold text-teal underline underline-offset-4">Documents</a>.</p>
+        <p>Monthly and weekly business reports, financial statements, booking reports and company documents. Open them here or download a copy. The round documents are under <Link href="/investor/documents" className="font-semibold text-teal underline underline-offset-4">Documents</Link>.</p>
       </PageIntro>
       <div className="mt-8">
         {reports === null

@@ -32,6 +32,8 @@ export const endpoints = {
     detail: (reference: string) => `/bookings/${s(reference)}`,
     /** X-Booking-Token header */
     cancel: (reference: string) => `/bookings/${s(reference)}/cancel`,
+    /** The cancellation & refund policy shown before confirming (active, or the published one marked inactive). */
+    cancellationPolicy: () => '/bookings/cancellation-policy',
   },
   payments: {
     /** Razorpay order for a booking's or group's deposit (X-Booking-Token header). */

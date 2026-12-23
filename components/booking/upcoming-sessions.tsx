@@ -75,6 +75,7 @@ export function UpcomingSessions({ location, activity }: { location?: string; ac
 
   useEffect(() => {
     if (!date) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clearing the date returns the card to its idle state
       setState({ status: 'idle' })
       return
     }

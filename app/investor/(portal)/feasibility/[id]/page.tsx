@@ -7,6 +7,7 @@ import { focusRing } from '@/components/locations/primitives'
 import { portalDocuments } from '@/lib/investor/api'
 import { STAGE_LABELS, type PortalPerson } from '@/lib/investor/portal'
 import { getInvestorSession, requireInvestorSession } from '@/lib/investor/session'
+import Link from 'next/link'
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -43,7 +44,7 @@ export default async function FeasibilityStudyReader({ params }: Props) {
 
   return (
     <>
-      <a href="/investor/feasibility" className={`mb-8 inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-paper-bright px-4 text-sm font-semibold text-ink transition hover:border-ink ${focusRing}`}><ArrowLeft className="size-4" aria-hidden />Back to feasibility studies</a>
+      <Link href="/investor/feasibility" className={`mb-8 inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-paper-bright px-4 text-sm font-semibold text-ink transition hover:border-ink ${focusRing}`}><ArrowLeft className="size-4" aria-hidden />Back to feasibility studies</Link>
       <PageIntro eyebrow={doc.feasibility.hub} title={doc.title}>
         <p className="flex items-center gap-2 font-semibold text-teal-strong"><MapPin className="size-4 shrink-0" aria-hidden />{doc.feasibility.location} · {STAGE_LABELS[doc.feasibility.stage] ?? doc.feasibility.stage}</p>
         {doc.description && <p>{doc.description}</p>}

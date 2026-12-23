@@ -8,6 +8,7 @@ import { MembershipDiscountNotice, ProductPrice, ProductStockStatus, ProductVisu
 import { Pending, focusRing } from '@/components/locations/primitives'
 import { COLLECTION_POINTS, HYGIENE_POLICY, getCategory, salesMethod, variantsFor, type Product, type Variant } from '@/lib/shop'
 import { getActiveBooking, submitShopEnquiry } from '@/lib/shop-service'
+import Link from 'next/link'
 
 export function ProductGallery({ product }: { product: Product }) {
   const [index, setIndex] = useState(0)
@@ -110,8 +111,8 @@ export function AddToBookingButton({ product }: { product: Product }) {
       <button type="button" onClick={async () => { setState('checking'); const r = await getActiveBooking(); setState(r.ok ? (r.data ? 'idle' : 'none') : 'not-connected') }} className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-ink/20 px-5 text-sm font-bold ${focusRing}`}>
         <CalendarCheck className="size-4" aria-hidden />{state === 'checking' ? 'Checking your bookings…' : 'Add to my booking'}
       </button>
-      {state === 'not-connected' && <p className="mt-2 text-xs leading-5 text-slate-strong" role="status">Adding gear to a paddle booking isn’t connected yet. <a href="/locations" className="font-bold text-teal">Choose a paddle</a> and buy separately for now; collection at the jetty will be offered once configured.</p>}
-      {state === 'none' && <p className="mt-2 text-xs text-slate-strong" role="status">You don’t have an active booking. <a href="/locations" className="font-bold text-teal">Book a paddle</a> first.</p>}
+      {state === 'not-connected' && <p className="mt-2 text-xs leading-5 text-slate-strong" role="status">Adding gear to a paddle booking isn’t connected yet. <Link href="/locations" className="font-bold text-teal">Choose a paddle</Link> and buy separately for now; collection at the jetty will be offered once configured.</p>}
+      {state === 'none' && <p className="mt-2 text-xs text-slate-strong" role="status">You don’t have an active booking. <Link href="/locations" className="font-bold text-teal">Book a paddle</Link> first.</p>}
     </div>
   )
 }
@@ -155,6 +156,7 @@ export function ProductPurchasePanel({ product }: { product: Product }) {
   const [fulfilment, setFulfilment] = useState<'delivery' | 'collect'>('delivery')
   const [added, setAdded] = useState(false)
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- switching demo mode resets the chosen options
   useEffect(() => { setSelected({}); setAdded(false) }, [demo])
 
   const complete = optionNames.every((name) => selected[name])
@@ -175,7 +177,7 @@ export function ProductPurchasePanel({ product }: { product: Product }) {
       {method === 'bundled-with-course' && (
         <div className="rounded-2xl bg-mist p-5 text-sm leading-6">
           Starter kits are offered during Academy course enrolment. Contents, compatible courses and bundle price will be published once approved.
-          <a href="/academy/courses" className={`mt-4 flex min-h-12 items-center justify-center rounded-2xl bg-ink text-sm font-bold text-white ${focusRing}`}>Browse Academy courses</a>
+          <Link href="/academy/courses" className={`mt-4 flex min-h-12 items-center justify-center rounded-2xl bg-ink text-sm font-bold text-white ${focusRing}`}>Browse Academy courses</Link>
         </div>
       )}
 
@@ -225,7 +227,7 @@ export function ProductSpecifications({ product }: { product: Product }) {
     ...(product.type === 'Buoyancy aids' ? [['Certification', product.certificationStandard ? `Certified to ${product.certificationStandard}` : 'Certification standard to be confirmed. This product is not shown as certified until the standard is verified.'] as [string, React.ReactNode]] : []),
     ['Materials', product.materials],
     ['Care instructions', product.care],
-    ['Shipping & returns', <>{product.hygieneRestricted && <strong className="block">{HYGIENE_POLICY}</strong>}<a href="/shop/help#returns" className="font-bold text-teal">Shipping and returns policy</a></>],
+    ['Shipping & returns', <>{product.hygieneRestricted && <strong className="block">{HYGIENE_POLICY}</strong>}<Link href="/shop/help#returns" className="font-bold text-teal">Shipping and returns policy</Link></>],
   ]
   return (
     <div className="divide-y divide-line overflow-hidden rounded-3xl bg-white ring-1 ring-ink/5">

@@ -162,3 +162,19 @@ export type ApiQuote = {
   holdMinutes: number
   limits: { min: number; max: number }
 }
+
+/** GET /bookings/cancellation-policy (B-005). Charges are basis points of the activity fee by calendar days before. */
+export interface PublicCancellationPolicy {
+  active: boolean
+  version: string
+  source: { cancellationPolicyUrl: string; refundPolicyUrl: string; lastUpdated: string }
+  /** Null while the policy is not active. */
+  onlineCancellation: boolean | null
+  charges: { minDaysBefore: number; chargeBasisPoints: number }[]
+  noShowChargeBasisPoints: number
+  trainingNonRefundableOnceCommenced: boolean
+  operationalCancellation: string
+  rescheduling: string
+  refundRequiresApproval: boolean
+  refundProcessingBusinessDays: { min: number; max: number }
+}

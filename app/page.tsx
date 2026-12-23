@@ -9,9 +9,17 @@ import { FILMS } from '@/lib/media'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
 import { loadBookingCatalogue } from '@/services/booking-search.service'
+import Link from 'next/link'
+import type { Metadata } from 'next'
 
 // Re-fetch API data (locations) at most once a minute.
 export const revalidate = 60
+
+// The home page's canonical and Open Graph URL (absolute via the layout's metadataBase = NEXT_PUBLIC_SITE_URL).
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+  openGraph: { url: '/', title: 'Bond Safari Paddle Sports | Find your wild water', description: 'Guided paddles, peaceful backwaters and paddlesport learning across Kerala.' },
+}
 
 // A Server Component: only the booking panel, motion wrappers and films hydrate on the client.
 const memberships = [
@@ -102,7 +110,7 @@ export default async function Page() {
       <ExpandingFilm film={FILMS.kayaking}>
         <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-pale">Muziris heritage waterways</p>
         <h2 className="mt-4 max-w-3xl font-display text-4xl font-black leading-[1] tracking-tight sm:text-6xl lg:text-7xl">Where the spice routes<br /><span className="text-sand">meet still water.</span></h2>
-        <a href="/locations" className="mt-8 inline-flex items-center gap-2 border-b border-white/40 pb-1 text-sm font-semibold transition hover:border-sand hover:text-sand">Explore our locations <ArrowRight className="size-4" aria-hidden /></a>
+        <Link href="/locations" className="mt-8 inline-flex items-center gap-2 border-b border-white/40 pb-1 text-sm font-semibold transition hover:border-sand hover:text-sand">Explore our locations <ArrowRight className="size-4" aria-hidden /></Link>
       </ExpandingFilm>
 
       <HomeExperiences />

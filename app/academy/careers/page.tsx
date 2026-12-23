@@ -7,6 +7,7 @@ import { Pending } from '@/components/locations/primitives'
 import { CAMPUSES, formatRupees } from '@/lib/academy'
 import { HERO_IMAGES } from '@/lib/hero-images'
 import { getAcademyCourse } from '@/services/academy.service'
+import Link from 'next/link'
 
 const description = 'Careers on the water with Bond Safari Academy: the Bond Paddle Guide Programme, professional paddlesport pathways and planned training campuses in Kerala.'
 
@@ -57,7 +58,7 @@ export default async function CareersPage() {
             <p className="mt-6 text-xs text-white/60">Programme fee (2027 rate)</p>
             <p className="mt-1 font-display text-4xl font-bold text-sand">{programme?.price ? formatRupees(programme.price) : 'On enquiry'}</p>
             <p className="mt-2 text-xs text-white/60">Tax inclusion to be confirmed. Every course can be secured with an advance of at least 20%.</p>
-            <a href="/academy/courses/bond-paddle-guide-programme" className="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-teal-pale">Programme details <ArrowRight className="ml-1 size-4" aria-hidden /></a>
+            <Link href="/academy/courses/bond-paddle-guide-programme" className="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-teal-pale">Programme details <ArrowRight className="ml-1 size-4" aria-hidden /></Link>
           </div>
           <PartnerNote />
         </aside>
@@ -79,7 +80,7 @@ export default async function CareersPage() {
         <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1fr_1.4fr]">
           <div>
             <SectionHeading id="interest-title" eyebrow="Expression of interest" title="Tell us about you." intro="Share your experience and we’ll be in touch as programme details are confirmed." />
-            <p className="mt-6 flex gap-2 text-sm text-slate"><Compass className="size-5 shrink-0 text-teal" aria-hidden />New to paddling? Start with <a href="/academy/courses?category=start-paddling" className="font-bold text-teal">Start Paddling courses</a>.</p>
+            <p className="mt-6 flex gap-2 text-sm text-slate"><Compass className="size-5 shrink-0 text-teal" aria-hidden />New to paddling? Start with <Link href="/academy/courses?category=start-paddling" className="font-bold text-teal">Start Paddling courses</Link>.</p>
           </div>
           <CareerInterestForm />
         </div>

@@ -12,7 +12,6 @@ import { SectionNav } from '@/components/site/section-nav'
 import { HERO_IMAGES } from '@/lib/hero-images'
 
 const gold = `inline-flex min-h-12 items-center justify-center rounded-full bg-sand px-7 text-sm font-semibold text-ink transition hover:bg-white ${focusRing}`
-const ghostDark = `inline-flex min-h-12 items-center justify-center rounded-full border border-white/40 px-7 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-ink ${focusRing}`
 
 /** Concentric "ripple" rings used as the page's water motif. */
 export function Ripples({ className = '', tone = 'cyan' }: { className?: string; tone?: 'cyan' | 'gold' }) {

@@ -104,6 +104,7 @@ export function CourseCatalogue({ courses, categories, sessions }: Catalogue) {
   // catalogue is still pre-rendered as HTML for search engines.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
     setFilters({ ...empty, ...Object.fromEntries(Object.keys(empty).map((key) => [key, params.get(key) ?? ''])) })
     setReady(true)
   }, [])

@@ -76,7 +76,8 @@ async function run() {
         await card.waitFor({ timeout: 30000 })
         await page.waitForFunction(() => !document.querySelector('section[aria-labelledby="upcoming-sessions"] [aria-busy="true"]'), null, { timeout: 15000 })
         const text = await card.innerText()
-        record(`${viewport.name} ${route}: sessions card shows the empty state`, /No sessions are open for online booking right now/.test(text), text.includes('places left') ? 'has sessions' : '')
+        // The card asks for a date first (818f8f2, date-wise availability); sessions are listed per chosen day.
+        record(`${viewport.name} ${route}: sessions card shows the date panel`, /Check a date/.test(text) && /Days marked with a dot have sessions open/.test(text) && (await card.locator('button[aria-haspopup="dialog"]').count()) === 1, text.replace(/\s+/g, ' ').slice(0, 120))
         record(`${viewport.name} ${route}: no horizontal overflow`, await noHorizontalOverflow(page))
         await card.scrollIntoViewIfNeeded()
         await shot(page, `${viewport.name}${route.replaceAll('/', '_')}`)
@@ -128,7 +129,7 @@ async function run() {
       // Choose a future day: the card lists that day (real API: none).
       const day = dialog.locator('button:not([disabled])').filter({ hasText: /^\d+$/ }).last()
       await day.click()
-      await page.getByText(/No sessions are open for online booking on this day/).waitFor({ timeout: 15000 })
+      await page.getByText(/No sessions are open for online booking on \S/).waitFor({ timeout: 15000 })
       record('mobile-390 date chosen: lists that day (none) and offers clearing it', (await page.getByRole('button', { name: 'Clear date' }).count()) === 1)
       record('mobile-390 calendar flow: no page/console errors', problems.length === 0, problems.join(' | '))
       await context.close()
@@ -140,8 +141,13 @@ async function run() {
       await page.route('**/api/v1/sessions?**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Simulated outage' } }) }))
       await page.route('**/api/v1/availability/calendar?**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Simulated outage' } }) }))
       await page.goto(`${SITE}/locations/kovalam`, { waitUntil: 'domcontentloaded' })
-      await page.waitForTimeout(4000)
-      record('laptop-1366 /sessions 503: the sessions card hides itself, page still works', (await page.locator('section[aria-labelledby="upcoming-sessions"]').count()) === 0 && (await page.locator('#book').count()) === 1)
+      // Since 818f8f2 GET /sessions runs only for a chosen day; its failure is explained in the card.
+      await page.locator('section[aria-labelledby="upcoming-sessions"] button[aria-haspopup="dialog"]').click()
+      const outageDialog = page.getByRole('dialog', { name: 'Choose a date' })
+      await outageDialog.getByText(/We couldn’t check sessions|No sessions listed online|Sessions available/).waitFor({ timeout: 15000 })
+      await outageDialog.locator('button:not([disabled])').filter({ hasText: /^\d+$/ }).last().click()
+      await page.getByText('We couldn’t check this day. Please try again.').waitFor({ timeout: 15000 })
+      record('laptop-1366 /sessions 503: the card says the day couldn’t be checked, page still works', (await page.locator('#book').count()) === 1)
       record('laptop-1366 simulated outage: no page errors', problems.filter((problem) => problem.startsWith('pageerror')).length === 0, problems.join(' | '))
       await context.close()
     }

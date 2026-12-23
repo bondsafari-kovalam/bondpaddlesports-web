@@ -1,5 +1,8 @@
-// Set NEXT_PUBLIC_SITE_URL to the production domain before launch; it drives canonical URLs, Open Graph and the sitemap.
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+import { resolveSiteUrl } from './site-url.mjs'
+
+// NEXT_PUBLIC_SITE_URL drives canonical URLs, Open Graph and the sitemap. A production build without a valid value
+// fails (lib/site-url.mjs, also checked by next.config.mjs); only development falls back to localhost.
+export const SITE_URL = resolveSiteUrl({ value: process.env.NEXT_PUBLIC_SITE_URL, nodeEnv: process.env.NODE_ENV, vercelEnv: process.env.VERCEL_ENV })
 
 export const SITE_NAME = 'Bond Safari Paddle Sports'
 

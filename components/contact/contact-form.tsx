@@ -16,6 +16,7 @@ export function ContactFormProvider({ children }: { children: ReactNode }) {
   // Other pages can link to /contact?type=Membership to preselect the enquiry type.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('type')
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
     if (requested && (CONTACT_ENQUIRY_TYPES as readonly string[]).includes(requested)) setType(requested as ContactEnquiryType)
   }, [])
   return <TypeContext.Provider value={{ type, setType }}>{children}</TypeContext.Provider>
