@@ -45,7 +45,7 @@ export default async function CoursePage({ params }: Props) {
 
   return (
     <AcademyShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, '\\u003c') }} />
       <CourseDetailHero course={course} />
       <AcademySubnav />
       <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[1fr_380px] lg:gap-14 lg:px-8 lg:py-24">

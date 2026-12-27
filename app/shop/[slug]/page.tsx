@@ -55,7 +55,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <ShopShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(item)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(item)).replace(/</g, '\\u003c') }} />
       <div className="bg-ink pb-6 pt-28 lg:pt-32" />
       <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-14">
         <nav aria-label="Breadcrumb" className="text-xs font-semibold text-slate">

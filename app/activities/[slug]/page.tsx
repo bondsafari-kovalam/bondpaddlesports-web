@@ -102,7 +102,7 @@ export default async function ActivityPage({ params }: Props) {
   return (
     <NotifyMeProvider>
       <main className="min-h-screen overflow-hidden bg-paper text-ink">
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs(activity)) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs(activity)).replace(/</g, '\\u003c') }} />
         <SiteHeader />
         <ActivityDetailHero activity={activity} />
 
