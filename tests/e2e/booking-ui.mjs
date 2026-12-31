@@ -293,10 +293,10 @@ async function run() {
     // Activity pages: "Book" only where the API confirms the activity at a location (built-in pairings can't be booked).
     {
       const { context, page } = await newPage(browser, vp('desktop-1920'))
-      await page.goto(`${SITE}/activities/canoeing`, { waitUntil: 'domcontentloaded' })
+      await page.goto(`${SITE}/activities/guided-trails`, { waitUntil: 'domcontentloaded' })
       await page.waitForLoadState('load')
       const links = await page.locator('a[href^="/book?location="]').count()
-      record('desktop-1920 /activities/canoeing (not in the API): no per-location booking links', links === 0, `${links} links`)
+      record('desktop-1920 /activities/guided-trails (not in the API): no per-location booking links', links === 0, `${links} links`)
       await context.close()
     }
 

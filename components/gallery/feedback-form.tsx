@@ -6,6 +6,7 @@ import { CheckboxField, SelectField, ServiceForm, SpamTrap, TextAreaField, TextF
 import { activities } from '@/lib/activities'
 import { locations } from '@/lib/locations'
 import { enquiryService } from '@/services/enquiry.service'
+import { SPAM_TRAP_FIELD, trapValue } from '@/lib/spam-trap'
 
 /** The API's limits for POST /enquiries/feedback (it validates again; these only give earlier, clearer messages). */
 const LIMITS = { name: 120, experience: 150, message: 5000 } as const
@@ -24,7 +25,7 @@ function submitFeedback(data: FormData, rating: number) {
     rating: rating >= 1 && rating <= 5 ? rating : undefined,
     message: text(data, 'message'),
     consent: true,
-    website: text(data, 'website') || undefined,
+    website: trapValue(data.get(SPAM_TRAP_FIELD)),
   })
 }
 

@@ -1,6 +1,6 @@
 import { ArrowRight, Compass, GraduationCap, Handshake, Heart, HeartPulse, Home, Leaf, LifeBuoy, ListChecks, Mountain, ShieldCheck, Users, Waves, type LucideIcon } from 'lucide-react'
 import { ActivityCategoryCard } from '@/components/activities/activity-card'
-import { QualificationPathway } from '@/components/academy/academy-sections'
+import { QualificationPathway } from '@/components/academy/qualification-pathway'
 import { LocationTile } from '@/components/locations/location-card'
 import { Eyebrow, focusRing } from '@/components/locations/primitives'
 import { activities } from '@/lib/activities'

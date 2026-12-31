@@ -3,9 +3,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { AlertCircle, CheckCircle2, Info, Loader2 } from 'lucide-react'
 import { focusRing } from '@/components/locations/primitives'
+import { SelectMenu } from '@/components/ui/select-menu'
 import type { ServiceResult } from '@/lib/academy-service'
+import { SPAM_TRAP_FIELD } from '@/lib/spam-trap'
 
-export const inputClass = 'mt-2 block min-h-12 w-full rounded-xl border border-line bg-paper-bright px-4 py-3 text-sm font-semibold normal-case tracking-normal text-ink outline-none transition focus:border-teal focus:ring-2 focus:ring-teal/30 aria-[invalid=true]:border-danger'
+export const inputClass = '[color-scheme:light] mt-2 block min-h-12 w-full rounded-xl border border-line bg-paper-bright px-4 py-3 text-sm font-semibold normal-case tracking-normal text-ink outline-none transition focus:border-teal focus:ring-2 focus:ring-teal/30 aria-[invalid=true]:border-danger'
 export const primaryButton = `inline-flex min-h-12 items-center justify-center rounded-2xl bg-ink px-6 text-sm font-extrabold uppercase tracking-[0.1em] text-white transition hover:bg-ink-soft disabled:opacity-60 ${focusRing}`
 
 type FieldProps = { label: string; error?: string; hint?: string; optional?: boolean; children: (props: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string }) => ReactNode }
@@ -69,6 +71,12 @@ export function SelectField({ label, error, hint, optional, options, ...props }:
   )
 }
 
+/** SelectField with the site's own option list (components/ui/select-menu.tsx) instead of the browser's. */
+export function ChoiceField({ label, name, options, error, optional }: { label: string; name: string; options: string[]; error?: string; optional?: boolean }) {
+  const [value, setValue] = useState('')
+  return <SelectMenu variant="field" label={label} name={name} value={value} onChange={setValue} error={error} optional={optional} options={[{ value: '', label: 'Select…' }, ...options.map((option) => ({ value: option, label: option }))]} />
+}
+
 export function TextAreaField({ label, error, hint, optional, ...props }: Omit<FieldProps, 'children'> & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <Field label={label} error={error} hint={hint} optional={optional}>{(a11y) => <textarea rows={4} {...a11y} {...props} className={inputClass} />}</Field>
 }
@@ -78,7 +86,7 @@ export function CheckboxField({ name, children, error }: { name: string; childre
   return (
     <div>
       <label className="flex min-h-11 gap-3 text-sm leading-5 text-ink">
-        <input type="checkbox" name={name} className="mt-0.5 size-5 shrink-0 accent-ink" aria-invalid={!!error} aria-describedby={error ? id : undefined} />
+        <input type="checkbox" name={name} className="mt-0.5 size-5 shrink-0 accent-ink [color-scheme:light]" aria-invalid={!!error} aria-describedby={error ? id : undefined} />
         <span>{children}</span>
       </label>
       {error && <p id={id} className="ml-8 flex items-center gap-1 text-xs font-semibold text-danger"><AlertCircle className="size-3.5" aria-hidden />{error}</p>}
@@ -91,13 +99,14 @@ export function DemoBanner({ children }: { children: ReactNode }) {
 }
 
 /**
- * The API's spam trap: a field named `website` people never see or reach by keyboard. Bots that fill every input
- * fill it too; the API then answers normally but stores nothing.
+ * The API's spam trap: an input people never see or reach by keyboard. Bots that fill every input fill it too; the
+ * API then answers normally but stores nothing. Read-only, unlabelled and not displayed, so browser autofill and
+ * password managers leave it empty: a filled one would silently lose a real message.
  */
 export function SpamTrap() {
   return (
-    <div aria-hidden className="absolute -left-[9999px] size-px overflow-hidden">
-      <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label>
+    <div aria-hidden className="hidden">
+      <input type="text" name={SPAM_TRAP_FIELD} tabIndex={-1} autoComplete="off" readOnly defaultValue="" data-1p-ignore data-lpignore="true" data-form-type="other" />
     </div>
   )
 }

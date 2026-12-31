@@ -1,6 +1,37 @@
 import type { PageQuery } from '@/types/api'
 import type { ApiDifficulty, ApiImage, ApiWaterType, DecimalString, LocationSummary } from '@/types/location'
 
+/** One form an activity is sold in (Single Kayak, Double Kayak, Whole Canoe…), with its own price. */
+export type ApiBookingOption = {
+  id: string
+  name: string
+  description: string | null
+  participantsPerUnit: number
+  minQuantity: number
+  maxQuantity: number | null
+  durationMinutes: number | null
+  /** `per_unit`: the price is for the whole unit, not for each person in it. */
+  pricingUnit: 'per_unit' | 'per_person'
+  peakPrice: DecimalString | null
+  offPeakPrice: DecimalString | null
+  currency: string
+}
+
+/** Website-only fields an admin adds as JSON in the activity's "profile"; all optional. */
+export type ActivityProfile = {
+  tags?: unknown
+  groupSize?: unknown
+  sessionFormat?: unknown
+  swimmingRequirement?: unknown
+  healthRequirement?: unknown
+  learningOutcomes?: unknown
+  whatToBring?: unknown
+  safety?: unknown
+  related?: unknown
+  nextSteps?: unknown
+  faqs?: unknown
+}
+
 /** GET /activities/{slug} (GET /activities rows are the same without `images`). */
 export type ApiActivity = {
   name: string
@@ -27,7 +58,9 @@ export type ApiActivity = {
   metaTitle: string | null
   metaDescription: string | null
   isFeatured: boolean
-  profile: Record<string, unknown>
+  profile: ActivityProfile
+  /** Empty (or absent from an older API) = booked per person. */
+  bookingOptions?: ApiBookingOption[]
   category: { name: string; slug: string } | null
   featuredImage: ApiImage | null
   images?: ApiImage[]

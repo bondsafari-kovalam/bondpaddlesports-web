@@ -1,16 +1,14 @@
 /**
- * Contact page data and submission boundary.
- *
- * Integration still required (not connected):
- * - A server route (e.g. app/api/contact/route.ts) that re-validates input, rejects honeypot/bot
- *   traffic, verifies a CAPTCHA token and applies rate limiting.
- * - Storage and routing via the shared Bond backend `POST /enquiries` (see bond-safari-website
- *   docs/booking-api.md), which returns `{ reference }`.
- * - Email notification to the right team per enquiry type, CRM record, optional WhatsApp alert.
- * Verified phone/email/WhatsApp details live in `CONTACT` (lib/site.ts).
+ * Contact page data and the contact form's request (POST /enquiries → Admin → Enquiries, form "Contact").
+ * Verified phone, email and WhatsApp details live in `CONTACT` (lib/site.ts).
  */
 
+import type { ServiceResult } from '@/lib/academy-service'
+import { toE164 } from '@/lib/phone'
 import { CONTACT } from '@/lib/site'
+import { enquiryService } from '@/services/enquiry.service'
+import type { GeneralEnquiryBody } from '@/types/academy'
+import { SPAM_TRAP_FIELD, trapValue } from '@/lib/spam-trap'
 
 export const CONTACT_ENQUIRY_TYPES = [
   'General Enquiry',
@@ -47,8 +45,39 @@ export function contactChannels() {
   ].filter(Boolean) as { kind: 'email' | 'phone' | 'whatsapp'; label: string; value: string; href: string }[]
 }
 
-export type SubmitResult = { ok: true; data: { reference: string } } | { ok: false; reason: 'not-connected' | 'error'; message: string }
-
-export async function submitContactEnquiry(_payload: Record<string, unknown>): Promise<SubmitResult> {
-  return { ok: false, reason: 'not-connected', message: 'Contact enquiries are not connected yet.' }
+/** The form's enquiry types as the API names them. */
+const API_TYPES: Record<ContactEnquiryType, string> = {
+  'General Enquiry': 'general_enquiry',
+  'Existing Booking': 'existing_booking',
+  'New Booking': 'new_booking',
+  'Location Information': 'location_information',
+  Activities: 'activities',
+  'Academy / Courses': 'academy_courses',
+  'Groups & Corporate': 'groups_corporate',
+  'Shop / Orders': 'shop_orders',
+  Membership: 'membership',
+  Partnership: 'partnership',
+  Other: 'other',
 }
+
+/** The contact form as the API's body. The subject is the enquiry type, plus the booking reference when given. */
+export function toContactBody(form: Record<string, unknown>): GeneralEnquiryBody {
+  const text = (key: string) => String(form[key] ?? '').trim() || undefined
+  const type = (text('type') ?? 'General Enquiry') as ContactEnquiryType
+  const bookingReference = text('bookingReference')
+  return {
+    name: text('name') ?? '',
+    email: text('email') ?? '',
+    phone: toE164(text('phone') ?? ''),
+    enquiryType: API_TYPES[type] ?? 'other',
+    preferredLocation: text('location'),
+    subject: bookingReference ? `${type}: ${bookingReference}` : type,
+    message: text('message') ?? '',
+    consent: true,
+    newsletterOptIn: !!form.marketing,
+    bookingReference,
+    website: trapValue(form[SPAM_TRAP_FIELD]),
+  }
+}
+
+export const submitContactEnquiry = (form: Record<string, unknown>): Promise<ServiceResult<{ reference: string }>> => enquiryService.general(toContactBody(form))

@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
-import { ACTIVITY_CATEGORIES, activities as builtInActivities, getActivity as getBuiltInActivity, type Activity, type ActivityCovers, type Offering } from '@/lib/activities'
+import { ACTIVITY_CATEGORIES, activities as builtInActivities, getActivity as getBuiltInActivity, withCover, type Activity, type ActivityCovers, type Offering } from '@/lib/activities'
 import type { LocationImage } from '@/lib/locations'
 import { toActivity, toActivityLocationOffering } from '@/lib/mappers/activity.mapper'
 import type { ActivityQuery, ApiActivity, ApiActivityCategory, ApiActivityLocation } from '@/types/activity'
@@ -148,3 +148,30 @@ export const getActivityCovers = cache(async (): Promise<ActivityCovers> => {
     return {}
   }
 })
+
+const RELATED_LIMIT = 3
+
+/**
+ * Other published activities to show under an activity: the ones the admin linked (profile `related`), then those of
+ * the same type, then the recommended order. If the API is unreachable, the built-in pairings with their covers.
+ */
+export async function getRelatedActivities(activity: Activity): Promise<Activity[]> {
+  try {
+    const rows = await activityService.listDirectory()
+    const type = rows.find((row) => row.slug === activity.slug)?.activityType
+    const rank = (row: ApiActivity) => {
+      const linked = activity.related.indexOf(row.slug)
+      return linked >= 0 ? linked : activity.related.length + (row.activityType === type ? 0 : 1)
+    }
+    return rows
+      .filter((row) => row.slug !== activity.slug)
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, RELATED_LIMIT)
+      // Where each one runs isn't looked up here, so the card leaves out locations and status.
+      .map((row) => ({ ...toActivity(row, getBuiltInActivity(row.slug)), offerings: [] }))
+  } catch (error) {
+    console.error('[activities] related activities: GET /activities failed; using the built-in pairings:', error)
+    const covers = await getActivityCovers()
+    return activity.related.flatMap((slug) => getBuiltInActivity(slug) ?? []).map((item) => withCover(item, covers))
+  }
+}

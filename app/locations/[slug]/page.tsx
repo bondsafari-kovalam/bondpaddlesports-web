@@ -134,23 +134,24 @@ export default async function LocationPage({ params }: Props) {
 
   return (
     <NotifyMeProvider>
-      <main className="min-h-screen overflow-hidden bg-paper text-ink">
+      <main className="min-h-screen overflow-x-clip bg-paper text-ink">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(location)) }} />
         <SiteHeader bookHref={location.status === 'operating' ? bookingHref({ location: location.slug }) : undefined} />
         <LocationDetailHero location={location} />
 
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[1fr_400px] lg:gap-14 lg:px-8 lg:py-24">
+        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[1fr_400px] lg:gap-14 lg:px-8 lg:pt-24">
           <div className="min-w-0 space-y-16">
             <LocationOverview location={location} />
             <LocationTourFilm location={location} />
-            <LocationActivityList location={location} offers={offers} />
           </div>
-          <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Booking">
+          {/* z-10: the open calendar can reach past this column, over the cards that follow. */}
+          <aside className="lg:sticky lg:top-28 lg:z-10 lg:self-start" aria-label="Booking">
             <LocationBookingPanel location={location} />
           </aside>
         </div>
 
         <div className="mx-auto max-w-7xl space-y-16 px-5 pb-20 lg:px-8 lg:pb-28">
+          <LocationActivityList location={location} offers={offers} />
           <LocationVisitorInformation location={location} />
           <LocationGettingThere location={location} />
           <LocationGallery location={location} />

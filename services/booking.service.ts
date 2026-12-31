@@ -116,7 +116,27 @@ export function bookingErrorMessage(error: unknown, seats?: number): string {
   switch (error.code) {
     case 'SESSION_NOT_BOOKABLE':
       return 'This time is no longer available, please pick another.'
+    case 'OPTION_REQUIRED':
+      return 'Choose which option you’d like to book for this activity.'
+    case 'OPTION_NOT_AVAILABLE': {
+      const name = errorDetail(error, 'optionName')
+      return `${typeof name === 'string' ? name : 'One of your choices'} isn’t available at this time. Choose another option or time.`
+    }
+    case 'OPTION_QUANTITY_LIMIT': {
+      const name = errorDetail(error, 'optionName')
+      const label = typeof name === 'string' ? name : 'This option'
+      const min = detailNumber(error, 'min')
+      const max = detailNumber(error, 'max')
+      if (max !== undefined) return `${label} takes ${min !== undefined && min < max ? `between ${min} and ${max}` : `at most ${max}`} per booking.`
+      return min !== undefined ? `${label} needs at least ${min} per booking.` : 'That quantity isn’t allowed for this option.'
+    }
     case 'INSUFFICIENT_CAPACITY': {
+      const units = detailNumber(error, 'remainingUnits')
+      if (units !== undefined) {
+        const name = errorDetail(error, 'optionName')
+        const label = typeof name === 'string' ? name : 'this option'
+        return units > 0 ? `Only ${units} × ${label} left at this time. Choose fewer, or another time.` : `No ${label} left at this time. Choose another option or time.`
+      }
       const remaining = detailNumber(error, 'remainingSeats')
       if (remaining !== undefined) return remaining > 0 ? `Not enough places left: only ${remaining} left at this time. Try fewer people or another time.` : 'Not enough places left: this time is now full. Please pick another.'
       return seats ? `Not enough places left for ${seats} people at this time. Try fewer people or another time.` : 'Not enough places left at this time. Please pick another.'

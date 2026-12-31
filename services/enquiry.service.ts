@@ -1,7 +1,7 @@
 import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import type { ServiceResult } from '@/lib/academy-service'
-import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, FeedbackBody, NotifyMeBody } from '@/types/academy'
+import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, BookingLeadBody, FeedbackBody, GeneralEnquiryBody, NotifyMeBody } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
 
 /**
@@ -57,9 +57,11 @@ function compact<T extends object>(body: T): T {
 }
 
 export const enquiryService = {
+  general: (body: GeneralEnquiryBody) => postEnquiry(endpoints.enquiries.general(), compact(body)),
   academy: (body: AcademyEnquiryBody) => postEnquiry(endpoints.enquiries.academy(), compact(body)),
   academyCareers: (body: AcademyCareersBody) => postEnquiry(endpoints.enquiries.academyCareers(), compact(body)),
   academySchools: (body: AcademySchoolsBody) => postEnquiry(endpoints.enquiries.academySchools(), compact(body)),
   notifyMe: (body: NotifyMeBody) => postEnquiry(endpoints.enquiries.notifyMe(), compact(body)),
+  bookingLead: (body: BookingLeadBody) => postEnquiry(endpoints.enquiries.bookingLead(), compact(body)),
   feedback: (body: FeedbackBody) => postEnquiry(endpoints.enquiries.feedback(), compact(body)),
 }

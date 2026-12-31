@@ -28,7 +28,7 @@ export const IS_DEV = process.env.NODE_ENV !== 'production'
  */
 export const CONTACT: { phone?: string; email?: string; whatsapp?: string } = {
   phone: '+91 84484 48846',
-  email: undefined,
+  email: 'enquiry@bondsafarikovalam.com',
   whatsapp: '+91 84484 48846',
 }
 
@@ -36,9 +36,8 @@ export const CONTACT: { phone?: string; email?: string; whatsapp?: string } = {
  * Official Bond Safari social profiles, as full URLs (e.g. 'https://www.instagram.com/<handle>/').
  * Leave undefined until Bond confirms the account; the footer shows those icons as not yet linked.
  */
-export const SOCIAL: { instagram?: string; facebook?: string; youtube?: string; linkedin?: string } = {
+export const SOCIAL: { instagram?: string; facebook?: string; youtube?: string } = {
   instagram: 'https://www.instagram.com/muziris_by_bondsafari/',
-  facebook: undefined,
+  facebook: 'https://www.facebook.com/share/1Q3N7VagyR/',
   youtube: 'https://www.youtube.com/@bondsafaripaddlesports',
-  linkedin: undefined,
 }

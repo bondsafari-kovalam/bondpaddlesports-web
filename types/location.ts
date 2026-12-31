@@ -1,4 +1,4 @@
-import type { ApiActivity } from '@/types/activity'
+import type { ApiActivity, ApiBookingOption } from '@/types/activity'
 import type { PageQuery } from '@/types/api'
 
 /** Field shapes returned by GET /locations, GET /locations/{slug} and GET /locations/{slug}/activities. */
@@ -109,6 +109,8 @@ export type LocationOffering = {
   minParticipants: number | null
   maxParticipants: number | null
   availabilityStatus: string
+  /** Forms the activity is sold in here; empty (or absent from an older API) = booked per person. */
+  bookingOptions?: (Pick<ApiBookingOption, 'id' | 'name' | 'peakPrice' | 'offPeakPrice'> & Partial<ApiBookingOption>)[]
 }
 
 export type LocationQuery = PageQuery & {

@@ -26,6 +26,9 @@ export const metadata: Metadata = {
   openGraph: { title: 'About Bond Safari Paddle Sports', description, url: '/about', type: 'website' },
 }
 
+// The Academy pathway lists the courses published in the admin panel.
+export const revalidate = 60
+
 export default function AboutPage() {
   return (
     <NotifyMeProvider>

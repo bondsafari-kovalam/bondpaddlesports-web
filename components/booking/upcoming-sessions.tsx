@@ -142,7 +142,7 @@ export function UpcomingSessions({ location, activity }: { location?: string; ac
                   </span>
                   <span className="shrink-0 text-sm text-slate-strong">
                     from <span className="font-bold text-ink">{money(Number(group.lowest.price.amount), group.lowest.price.currency)}</span>
-                    <span className="text-slate"> /person</span>
+                    {group.lowest.price.unit === 'per_person' && <span className="text-slate"> /person</span>}
                   </span>
                 </li>
               ))}

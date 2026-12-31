@@ -28,6 +28,7 @@ export function toBookingActivity(offering: LocationOffering): GroupActivityOpti
   const { activity } = offering
   const name = text(activity.name) ?? activity.slug
   const minutes = count(offering.durationMinutes) ?? count(activity.durationMinutes)
+  const optionPrices = (offering.bookingOptions ?? []).flatMap((option) => [rupees(option.peakPrice), rupees(option.offPeakPrice)]).filter((price) => price !== undefined)
   const image = activity.featuredImage?.url ? { src: activity.featuredImage.url, alt: text(activity.featuredImage.altText) ?? name } : undefined
   return {
     slug: activity.slug,
@@ -38,6 +39,8 @@ export function toBookingActivity(offering: LocationOffering): GroupActivityOpti
     minPeople: count(offering.minParticipants) ?? count(activity.minParticipants),
     maxPeople: count(offering.maxParticipants) ?? count(activity.maxParticipants),
     minimumAge: count(activity.minimumAge),
+    // Sold in booking options: the per-person prices above don't apply, so the lowest option price is shown instead.
+    ...(offering.bookingOptions?.length ? { hasOptions: true, price: undefined, optionsFrom: optionPrices.length ? Math.min(...optionPrices) : undefined } : {}),
   }
 }
 

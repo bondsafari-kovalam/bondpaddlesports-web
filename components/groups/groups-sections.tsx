@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ArrowRight, Briefcase, CalendarCheck, ChevronDown, ClipboardList, Compass, Handshake, Heart, Leaf, Mail, MessageCircle, Phone, School, ShieldCheck, Sparkles, Users, UsersRound, Waves, type LucideIcon } from 'lucide-react'
 import { ActivityVisual } from '@/components/activities/activity-card'
@@ -160,7 +161,7 @@ export function SchoolsSection() {
           ))}
         </RevealGroup>
         <div className="mt-12 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <p className="max-w-2xl text-sm leading-6 text-white/65">Age requirements, parent or guardian consent, supervision arrangements and activity-specific safety requirements are confirmed with the school before booking. For a structured programme, see the <a href="/academy/schools" className="font-bold text-teal-pale underline-offset-2 hover:underline">Academy schools programme</a>.</p>
+          <p className="max-w-2xl text-sm leading-6 text-white/65">Age requirements, parent or guardian consent, supervision arrangements and activity-specific safety requirements are confirmed with the school before booking. For a structured programme, see the <Link href="/activities#schools" className="font-bold text-teal-pale underline-offset-2 hover:underline">schools &amp; colleges section</Link>.</p>
           <EnquiryButton preset={{ type: 'School or College' }} className={gold}>Plan a school or college visit <ArrowRight className="ml-2 size-4" aria-hidden /></EnquiryButton>
         </div>
       </div>
@@ -297,7 +298,7 @@ const confirm = 'The team will confirm this with you during your enquiry.'
 const faqs: { q: string; a: ReactNode }[] = [
   { q: 'Can we book a session for a large group?', a: `Yes, send us an enquiry with your estimated group size. Capacity depends on the location, activity, conditions and guide availability. ${confirm}` },
   { q: 'Can Bond Safari help plan a corporate team-building experience?', a: 'Yes. Tell us about your team and what you’d like from the day, and the team will discuss suitable guided paddling options with you.' },
-  { q: 'Do you offer school and college group sessions?', a: <>Yes, we welcome enquiries from schools and colleges. Age requirements, consent, supervision and safety requirements are confirmed before booking. See also the <a href="/academy/schools" className="font-bold text-teal">Academy schools programme</a>.</> },
+  { q: 'Do you offer school and college group sessions?', a: <>Yes, we welcome enquiries from schools and colleges. Age requirements, consent, supervision and safety requirements are confirmed before booking. See also the <Link href="/activities#schools" className="font-bold text-teal">schools &amp; colleges section</Link>.</> },
   { q: 'Which locations are available for group bookings?', a: <>{operatingNames} are operating now. {plannedNames} {plannedNames.includes(' and ') ? 'are' : 'is'} planned and not yet open for bookings. <a href={ROUTES.locations} className="font-bold text-teal">See all locations</a>.</> },
   { q: 'Which paddling activities can groups choose from?', a: `Groups can ask about ${GROUP_ACTIVITIES.map((a) => a.name.toLowerCase()).join(', ')}. What runs at each location depends on conditions and availability; ${confirm.toLowerCase()}` },
   { q: 'Do participants need swimming experience?', a: `Swimming requirements depend on the activity and location. ${confirm}` },

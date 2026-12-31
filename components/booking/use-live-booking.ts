@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toLiveSession, type Session } from '@/lib/booking'
 import type { LineQuote } from '@/lib/booking-status'
+import type { ActivityPick } from '@/lib/group-booking'
+import { toSelection } from '@/lib/group-booking-service'
 import { bookingService, quoteErrorMessage } from '@/services/booking.service'
 import { loadBookingCatalogue, type CatalogueResult } from '@/services/booking-search.service'
 import { sessionService } from '@/services/session.service'
@@ -126,9 +128,9 @@ export function useLiveSessions(location: string | undefined, date: string, enab
 }
 
 /** Server quotes (POST /bookings/quote) for every activity that has a time, keyed by activity slug. */
-export function useLiveQuotes(lines: { slug: string; sessionId: string; people: number }[]): Record<string, LineQuote> {
+export function useLiveQuotes(lines: ActivityPick[]): Record<string, LineQuote> {
   const wanted = useMemo(() => lines.filter((line) => line.sessionId && line.people > 0), [lines])
-  const signature = wanted.map((line) => `${line.slug}:${line.sessionId}:${line.people}`).join('|')
+  const signature = wanted.map((line) => `${line.slug}:${JSON.stringify(toSelection(line))}`).join('|')
   const [quotes, setQuotes] = useState<{ signature: string; values: Record<string, LineQuote> }>({ signature: '', values: {} })
 
   useEffect(() => {
@@ -139,7 +141,7 @@ export function useLiveQuotes(lines: { slug: string; sessionId: string; people: 
     const timer = setTimeout(() => {
       for (const line of wanted) {
         bookingService
-          .quote({ sessionId: line.sessionId, seats: line.people })
+          .quote(toSelection(line))
           .then((quote): LineQuote => ({ status: 'ready', quote }))
           .catch((error): LineQuote => {
             console.error('[booking] POST /bookings/quote failed:', error)

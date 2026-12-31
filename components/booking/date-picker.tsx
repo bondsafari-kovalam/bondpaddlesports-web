@@ -6,6 +6,9 @@ import type { CalendarDayState } from '@/types/availability'
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 
+/** Height of the open calendar with six weeks and its legend, plus the gap to the field. */
+const CALENDAR_HEIGHT = 440
+
 function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
@@ -38,6 +41,8 @@ const STATE_LABEL: Record<CalendarDayState, string | null> = { available: 'sessi
 export function DatePicker({ value, onChange, availability }: DatePickerProps) {
   const today = startOfDay(new Date())
   const [open, setOpen] = useState(false)
+  /** Opens above the field when there isn't room below: in a sticky panel, scrolling can't bring the rest into view. */
+  const [above, setAbove] = useState(false)
   const [view, setView] = useState(() => new Date((value ?? today).getFullYear(), (value ?? today).getMonth(), 1))
   const ref = useRef<HTMLDivElement>(null)
 
@@ -56,6 +61,15 @@ export function DatePicker({ value, onChange, availability }: DatePickerProps) {
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
+
+  function toggle() {
+    const field = ref.current?.getBoundingClientRect()
+    if (!open && field) {
+      const below = window.innerHeight - field.bottom
+      setAbove(below < CALENDAR_HEIGHT && field.top > below)
+    }
+    setOpen(!open)
+  }
 
   const onShowMonth = availability?.onShowMonth
   useEffect(() => {
@@ -80,7 +94,7 @@ export function DatePicker({ value, onChange, availability }: DatePickerProps) {
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         aria-haspopup="dialog"
         aria-expanded={open}
         className="block w-full rounded-2xl border border-line bg-paper-bright px-4 py-3 text-left transition hover:border-teal"
@@ -95,7 +109,7 @@ export function DatePicker({ value, onChange, availability }: DatePickerProps) {
       </button>
 
       {open && (
-        <div role="dialog" aria-label="Choose a date" className="absolute left-0 z-30 mt-2 w-72 rounded-2xl border border-line bg-white p-4 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_18%,transparent)]">
+        <div role="dialog" aria-label="Choose a date" className={`absolute left-0 z-30 w-72 rounded-2xl border border-line bg-white p-4 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_18%,transparent)] ${above ? 'bottom-full mb-2' : 'mt-2'}`}>
           <div className="mb-3 flex items-center justify-between">
             <button type="button" onClick={() => setView(new Date(year, month - 1, 1))} disabled={!canGoBack} aria-label="Previous month" className="rounded-full p-1.5 text-ink transition hover:bg-mist disabled:opacity-30 disabled:hover:bg-transparent">
               <ChevronLeft className="size-4" />

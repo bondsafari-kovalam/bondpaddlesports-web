@@ -81,14 +81,14 @@ export function LocationOverview({ location }: { location: Location }) {
 /** `offers` comes from GET /locations/{slug}/activities; without it, the static line-up is used. */
 export function LocationActivityList({ location, offers = offersAt(location.slug) }: { location: Location; offers?: LocationOffer[] }) {
   return (
-    <section id="activities" aria-labelledby="activities-title" className="scroll-mt-6">
+    <section id="activities" aria-labelledby="activities-title" className="scroll-mt-28">
       <Eyebrow>Activities available here</Eyebrow>
       <h2 id="activities-title" className="mt-3 font-display text-3xl font-black"><RevealLines>Choose your rhythm</RevealLines></h2>
       {offers.length > 0 ? (
-        <RevealGroup className="mt-8 grid gap-4 sm:grid-cols-2">{offers.map(({ activity, offering, price, duration, groupSize }) => (
+        <RevealGroup className={`mt-8 grid gap-4 sm:grid-cols-2 ${offers.length > 2 ? 'lg:grid-cols-3' : ''}`}>{offers.map(({ activity, offering, price, duration, groupSize }) => (
             <article key={activity.slug} className="group relative flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-ink/5 transition hover:ring-teal/30 hover:shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]">
               <div className="relative aspect-[16/9]">
-                <div className="absolute inset-0 overflow-hidden">{activity.image ? <SmartImage src={activity.image.src} alt={activity.image.alt} fill sizes="(min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" /> : <LocationImageFallback label="" />}</div>
+                <div className="absolute inset-0 overflow-hidden">{activity.image ? <SmartImage src={activity.image.src} alt={activity.image.alt} fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" /> : <LocationImageFallback label="" />}</div>
                 {activity.image?.illustrative && <IllustrativeLabel className="absolute bottom-3 right-3" />}
               </div>
               <div className="flex flex-1 flex-col p-6">
@@ -100,7 +100,7 @@ export function LocationActivityList({ location, offers = offersAt(location.slug
                   {(groupSize ?? activity.groupSize) && <span className="inline-flex items-center gap-1.5"><Users className="size-3.5 text-teal" aria-hidden />{groupSize ?? activity.groupSize}</span>}
                 </p>
                 <div className="mt-auto flex items-center justify-between gap-3 border-t border-mist pt-4">
-                  <p className="text-sm"><span className="font-display text-lg font-black text-ink">{price ? formatPrice(price) : 'On request'}</span>{price ? <span className="text-xs text-slate"> / person</span> : null}</p>
+                  <p className="text-sm">{price ? <span className="text-xs text-slate">From </span> : null}<span className="font-display text-lg font-black text-ink">{price ? formatPrice(price) : 'On request'}</span>{price ? <span className="text-xs text-slate"> / person</span> : null}</p>
                   {location.status === 'operating'
                     ? <a href={bookingHref({ location: location.slug, activity: activity.slug })} className={`relative z-10 inline-flex min-h-10 items-center rounded-full bg-sand px-4 text-xs font-extrabold uppercase tracking-[0.1em] text-ink transition hover:bg-ink hover:text-white ${focusRing}`} aria-label={`Book ${activity.name} at ${location.name}`}>Book</a>
                     : <span className="inline-flex items-center text-sm font-bold text-ink group-hover:text-teal">View details <ArrowRight className="ml-1 size-4" aria-hidden /></span>}
@@ -131,24 +131,27 @@ export function LocationVisitorInformation({ location }: { location: Location })
     { title: 'Before you arrive', icon: Backpack, items: [['Age requirements', 'ageRequirement'], ['Swimming', 'swimmingRequirement'], ['Fitness', 'fitnessRequirement'], ['Health & participation', 'healthRequirements'], ['What to bring', 'whatToBring'], ['What’s included', 'included']] },
     { title: 'Facilities & meeting point', icon: MapPin, items: [['Meeting point', 'meetingPointAddress'], ['Directions', 'directions'], ['Facilities', 'facilities'], ['Location contact', 'contact']], extra: location.map
       ? <a href="#getting-there" className="inline-flex items-center text-sm font-bold text-teal">See the map <ArrowRight className="ml-1 size-4" aria-hidden /></a>
-      : <p className="text-xs text-slate">Map: shown once verified meeting-point coordinates are supplied.</p> },
+      : undefined },
     { title: 'Safety', icon: ShieldCheck, items: [['Guides', 'guides'], ['Equipment & buoyancy aids', 'equipment'], ['Safety requirements', 'safetyRequirements'], ['Weather & session closures', 'weatherClosures']], extra: <a href={ROUTES.safety} className="inline-flex items-center text-sm font-bold text-teal">Safety & Responsible Tourism <ArrowRight className="ml-1 size-4" aria-hidden /></a> },
     { title: 'Seasonal information', icon: CloudRain, items: [['Monsoon, weather & seasonal operations', 'seasonal']] },
     { title: 'Booking policies', icon: FileText, items: [['Cancellation & refunds', 'cancellationPolicy'], ['Weather cancellations', 'weatherCancellation'], ['Rescheduling', 'rescheduling']] },
   ]
+  // Only what the admin has filled in is shown: empty entries are left out, and so are cards with nothing in them.
+  const filled = groups.map((group) => ({ ...group, items: group.items.filter(([, key]) => info[key]) })).filter((group) => group.items.length > 0)
+  if (filled.length === 0) return null
 
   return (
     <section aria-labelledby="visitor-info-title">
       <Eyebrow>Plan your visit</Eyebrow>
       <h2 id="visitor-info-title" className="mt-3 font-display text-3xl font-black sm:text-4xl"><RevealLines>Good to know</RevealLines></h2>
-      <RevealGroup className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{groups.map(({ title, icon: Icon, items, extra }) => (
+      <RevealGroup className={`mt-8 grid gap-4 ${filled.length > 1 ? 'md:grid-cols-2' : ''} ${filled.length > 2 ? 'lg:grid-cols-3' : ''}`}>{filled.map(({ title, icon: Icon, items, extra }) => (
           <div key={title} id={title === 'Booking policies' ? 'booking-policies' : undefined} className="scroll-mt-6 rounded-3xl bg-white p-6 ring-1 ring-ink/5">
             <h3 className="flex items-center gap-2.5 font-display text-lg font-bold"><Icon className="size-5 text-teal" aria-hidden />{title}</h3>
             <dl className="mt-4 space-y-3.5">
               {items.map(([label, key]) => (
                 <div key={key}>
                   <dt className="text-xs font-bold uppercase tracking-wider text-slate">{label}</dt>
-                  <dd className="mt-1 text-sm leading-6 text-ink">{info[key] ?? <Pending>Awaiting approved client wording.</Pending>}</dd>
+                  <dd className="mt-1 whitespace-pre-line text-sm leading-6 text-ink">{info[key]}</dd>
                 </div>
               ))}
             </dl>

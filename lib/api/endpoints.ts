@@ -63,11 +63,15 @@ export const endpoints = {
   },
   /** Anonymous form submissions; each answers 201 `{ received, reference }`. */
   enquiries: {
+    /** Contact page form; goes to Admin → Enquiries as "Contact". */
+    general: () => '/enquiries',
     academy: () => '/enquiries/academy',
     academyCareers: () => '/enquiries/academy-careers',
     academySchools: () => '/enquiries/academy-schools',
     notifyMe: () => '/enquiries/notify-me',
     /** Gallery & reviews page feedback; goes to Admin → Enquiries as "Feedback", never published automatically. */
     feedback: () => '/enquiries/feedback',
+    /** Step 1 of the booking page; goes to Admin → Enquiries as "Booking lead". */
+    bookingLead: () => '/enquiries/booking-lead',
   },
 } as const

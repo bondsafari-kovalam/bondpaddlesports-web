@@ -20,6 +20,7 @@ import { findOperation, loadOpenApi, validate, type OpenApi } from './openapi'
 
 const SESSION_A = '6d2a1c43-8f6b-4c63-9a52-1f0a7d4e5b11'
 const SESSION_B = '0c9b7e15-2d34-4e6a-8f1b-7a2c5d9e3f40'
+const OPTION = '46a28348-0132-4f74-889b-c828881cabee'
 const REFERENCE = 'BPS-7KQ3M-9XD2H'
 const GROUP = 'BPG-7KQ3M-9XD2H'
 const TOKEN = 'q'.repeat(43)
@@ -67,11 +68,18 @@ before(async () => {
   await useAvailabilityStore.getState().loadMonth('kovalam', '', '2027-01-01')
   await useAvailabilityStore.getState().loadMonth('', 'kayaking', '2027-02-01')
   await bookingService.quote({ sessionId: SESSION_A, seats: 3 })
+  await bookingService.quote({ sessionId: SESSION_A, items: [{ optionId: OPTION, quantity: 2 }] })
   for (const option of ['deposit', 'full'] as const) {
     const single = toLiveBookingBody(draft({ paymentOption: option }))
     await submitGroupBooking(single, idempotencyKeyFor(JSON.stringify(single)))
     const group = toLiveBookingBody(draft({ paymentOption: option, picks: [{ slug: 'kayaking', people: 3, sessionId: SESSION_A }, { slug: 'canoeing', people: 2, sessionId: SESSION_B }] }))
     await submitGroupBooking(group, idempotencyKeyFor(JSON.stringify(group)))
+    // An activity sold in booking options sends units instead of people, alone or beside a per-person one.
+    const byOption = { slug: 'kayaking', people: 3, sessionId: SESSION_A, items: [{ optionId: OPTION, quantity: 2 }] }
+    for (const picks of [[byOption], [byOption, { slug: 'canoeing', people: 2, sessionId: SESSION_B }]]) {
+      const body = toLiveBookingBody(draft({ paymentOption: option, picks }))
+      await submitGroupBooking(body, idempotencyKeyFor(JSON.stringify(body)))
+    }
   }
   await bookingService.get(REFERENCE, TOKEN)
   await bookingService.cancellationPolicy()

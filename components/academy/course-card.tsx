@@ -2,7 +2,7 @@ import { ArrowRight, Compass, GraduationCap, LifeBuoy, Medal, School, Sparkles, 
 import { NotifyMeButton } from '@/components/locations/notify-me'
 import { focusRing } from '@/components/locations/primitives'
 import { cn } from '@/lib/utils'
-import { CAMPUSES, categoryName, courseHref, courseStatusLabel, formatRupees, type Course, type CourseStatus, type QualificationLevel } from '@/lib/academy'
+import { CAMPUSES, CAREERS_PATH, categoryName, courseHref, courseStatusLabel, formatRupees, isCareerProgramme, type Course, type CourseStatus, type QualificationLevel } from '@/lib/academy'
 import { SmartImage } from '@/components/site/smart-image'
 import { BOND_PHOTOS } from '@/lib/gallery'
 
@@ -114,17 +114,20 @@ export function CoursePrice({ course, className = '' }: { course: Course; classN
   return <span className={cn('font-bold text-teal-strong', className)}>{formatRupees(course.price)}</span>
 }
 
+/** Where "Enquire" goes; the Careers page opens at its form with this programme chosen. */
+const enquiryLink = (course: Course) => (isCareerProgramme(course) ? `${CAREERS_PATH}?programme=${course.slug}#interest` : course.enquiryHref ?? '/academy#contact')
+
 /** Primary course action, driven only by the course's real status. */
-export function CourseAction({ course, compact = false, onDark = false }: { course: Course; compact?: boolean; onDark?: boolean }) {
+export function CourseAction({ course, compact = false, onDark = false, primary = false }: { course: Course; compact?: boolean; onDark?: boolean; primary?: boolean }) {
   const size = compact ? 'min-h-11 px-4 text-xs' : 'min-h-12 px-6 text-sm'
   if (course.status === 'enrolment-open') {
     return <a href={`/academy/enrolment/${course.slug}`} className={`inline-flex items-center rounded-full bg-sand font-semibold text-ink transition hover:bg-ink hover:text-white ${size} ${focusRing}`}>Enrol now</a>
   }
   if (course.status === 'enquiry' || course.enquiryHref) {
-    if (onDark) return <a href={course.enquiryHref ?? '/academy#contact'} className={`inline-flex items-center rounded-full bg-sand font-semibold text-ink transition hover:bg-white ${size} ${focusRing}`}>Enquire</a>
-    return <a href={course.enquiryHref ?? '/academy#contact'} className={`inline-flex items-center rounded-full border border-ink/20 font-semibold text-ink transition hover:bg-ink hover:text-white ${size} ${focusRing}`}>Enquire</a>
+    if (onDark) return <a href={enquiryLink(course)} className={`inline-flex items-center rounded-full bg-sand font-semibold text-ink transition hover:bg-white ${size} ${focusRing}`}>Enquire</a>
+    return <a href={enquiryLink(course)} className={`inline-flex items-center rounded-full border border-ink/20 font-semibold text-ink transition hover:bg-ink hover:text-white ${size} ${focusRing}`}>Enquire</a>
   }
-  return <NotifyMeButton name={course.name} slug={`course-${course.slug}`} event="opens for enrolment" title="Register interest" label="Register interest" variant={onDark ? 'solid' : 'outline'} className={compact ? 'min-h-11' : 'min-h-12 px-6'} />
+  return <NotifyMeButton name={course.name} slug={`course-${course.slug}`} event="opens for enrolment" title="Register interest" label="Register interest" variant={onDark ? 'solid' : primary ? 'ink' : 'outline'} className={compact ? 'min-h-11' : 'min-h-12 px-6'} />
 }
 
 export function CourseCard({ course }: { course: Course }) {

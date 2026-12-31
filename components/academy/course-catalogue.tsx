@@ -1,103 +1,60 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { CourseCard } from '@/components/academy/course-card'
 import { focusRing } from '@/components/locations/primitives'
-import { CAMPUSES, COURSE_STATUS_LABELS, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { courseFacets, courseFilterLabel, emptyCourseFilters, matchesCourse, type Catalogue, type CourseFacet, type CourseFilters } from '@/lib/course-filters'
 import { RevealGroup } from '@/components/motion/reveal'
 
-type Filters = { query: string; category: string; discipline: string; level: string; campus: string; month: string; price: string; status: string }
-type FacetKey = Exclude<keyof Filters, 'query'>
-const empty: Filters = { query: '', category: '', discipline: '', level: '', campus: '', month: '', price: '', status: '' }
+type SetFilters = (filters: CourseFilters) => void
 
-const PRICE_BANDS = [
-  { value: 'under-5000', label: 'Under ₹5,000', test: (p: number) => p < 5000 },
-  { value: '5000-25000', label: '₹5,000–₹25,000', test: (p: number) => p >= 5000 && p <= 25000 },
-  { value: '25000-50000', label: '₹25,000–₹50,000', test: (p: number) => p > 25000 && p <= 50000 },
-  { value: 'over-50000', label: 'Over ₹50,000', test: (p: number) => p > 50000 },
-]
-
-const monthKey = (iso: string) => iso.slice(0, 7)
-const monthLabel = (key: string) => new Date(`${key}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
-
-type Matchers = Record<FacetKey, (course: Course, value: string) => boolean>
-
-/** The loaded catalogue: courses and categories in admin order, plus upcoming dates (for the campus and month facets). */
-type Catalogue = { courses: Course[]; categories: CourseCategory[]; sessions: CourseSession[] }
-
-function createMatchers(sessions: CourseSession[]): Matchers {
-  return {
-    category: (c, v) => c.category === v,
-    discipline: (c, v) => c.discipline === v,
-    level: (c, v) => c.level === v,
-    campus: (c, v) => !!c.campuses?.includes(v as never) || sessions.some((s) => s.courseSlug === c.slug && s.campus === v),
-    month: (c, v) => sessions.some((s) => s.courseSlug === c.slug && monthKey(s.startDate) === v),
-    price: (c, v) => !!c.price && !!PRICE_BANDS.find((band) => band.value === v)?.test(c.price),
-    status: (c, v) => c.status === v,
-  }
+function FacetMenus({ facets, filters, setFilters, variant, container }: { facets: CourseFacet[]; filters: CourseFilters; setFilters: SetFilters; variant: 'card' | 'pill'; container?: RefObject<HTMLElement | null> }) {
+  return facets.map(({ key, label, any, options }) => (
+    <div key={key} className={variant === 'pill' ? 'min-w-0 flex-1 basis-40 lg:max-w-52' : undefined}>
+      <SelectMenu
+        label={label}
+        variant={variant}
+        container={container}
+        value={filters[key]}
+        onChange={(value) => setFilters({ ...filters, [key]: value })}
+        options={[{ value: '', label: any }, ...options.map((option) => ({ ...option, disabled: option.count === 0 && option.value !== filters[key] }))]}
+      />
+    </div>
+  ))
 }
 
-function matches(course: Course, filters: Filters, matchers: Matchers, ignore?: FacetKey) {
-  const query = filters.query.trim().toLowerCase()
-  if (query && ![course.name, course.summary, course.level, course.discipline ?? ''].some((value) => value.toLowerCase().includes(query))) return false
-  return (Object.keys(matchers) as FacetKey[]).every((key) => key === ignore || !filters[key] || matchers[key](course, filters[key]))
-}
-
-/** Facets whose data does not exist yet (campus, month) are hidden rather than shown empty. */
-function facetOptions({ courses, categories, sessions }: Catalogue): { key: FacetKey; label: string; options: { value: string; label: string }[] }[] {
-  const months = [...new Set(sessions.map((s) => monthKey(s.startDate)))].sort()
-  const campusIds = new Set([...courses.flatMap((c) => c.campuses ?? []), ...sessions.map((s) => s.campus)])
-  return [
-    { key: 'category' as const, label: 'Category', options: categories.map((c) => ({ value: c.id, label: c.name })) },
-    { key: 'discipline' as const, label: 'Craft or discipline', options: [...new Set(courses.map((c) => c.discipline).filter(Boolean))].map((d) => ({ value: d!, label: d! })) },
-    { key: 'level' as const, label: 'Qualification level', options: [...new Set(courses.map((c) => c.level))].map((l) => ({ value: l, label: l })) },
-    { key: 'campus' as const, label: 'Location', options: CAMPUSES.filter((c) => campusIds.has(c.id)).map((c) => ({ value: c.id, label: c.name })) },
-    { key: 'month' as const, label: 'Month', options: months.map((m) => ({ value: m, label: monthLabel(m) })) },
-    { key: 'price' as const, label: 'Price range', options: PRICE_BANDS.map(({ value, label }) => ({ value, label })) },
-    { key: 'status' as const, label: 'Status', options: Object.entries(COURSE_STATUS_LABELS).map(([value, label]) => ({ value, label })) },
-  ].filter((facet) => facet.options.length > 0)
-}
-
-function Selects({ filters, setFilters, catalogue, matchers }: { filters: Filters; setFilters: (f: Filters) => void; catalogue: Catalogue; matchers: Matchers }) {
+function CourseSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <>
-      {facetOptions(catalogue).map(({ key, label, options }) => {
-        const pool = catalogue.courses.filter((course) => matches(course, filters, matchers, key))
-        const selected = !!filters[key]
-        return (
-          <label key={key} className={`relative block min-w-0 cursor-pointer rounded-2xl border px-4 pb-2.5 pt-3 transition-colors focus-within:ring-2 focus-within:ring-teal ${selected ? 'border-teal bg-teal/5' : 'border-line bg-paper-bright hover:border-ink/25'}`}>
-            <span className={`block truncate text-xs font-bold uppercase tracking-wider ${selected ? 'text-teal' : 'text-slate'}`}>{label}</span>
-            <select value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} className="filter-select mt-1 block min-h-6 w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-sm font-semibold text-ink outline-none [color-scheme:light]">
-              <option value="">Any</option>
-              {options.map((option) => {
-                const count = pool.filter((course) => matchers[key](course, option.value)).length
-                return <option key={option.value} value={option.value} disabled={count === 0 && filters[key] !== option.value}>{option.label} ({count})</option>
-              })}
-            </select>
-            <ChevronDown className={`pointer-events-none absolute bottom-3.5 right-4 size-4 ${selected ? 'text-teal' : 'text-slate'}`} aria-hidden />
-          </label>
-        )
-      })}
-    </>
-  )
-}
-
-export function CourseSearch({ value, onChange, tone = 'light' }: { value: string; onChange: (v: string) => void; tone?: 'light' | 'dark' }) {
-  return (
-    <div className="relative h-full">
-      <label htmlFor={`course-search-${tone}`} className="sr-only">Search courses</label>
-      <Search className={`pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 ${tone === 'dark' ? 'text-white/60' : 'text-slate'}`} aria-hidden />
-      <input id={`course-search-${tone}`} type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder="Search courses, e.g. SUP" className={`h-full min-h-12 w-full rounded-2xl py-4 pl-11 pr-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-teal ${tone === 'dark' ? 'border border-white/25 bg-white/10 text-white placeholder:text-white/55' : 'border border-line bg-paper-bright text-ink placeholder:text-slate'}`} />
+    <div className="relative min-w-0 flex-1 lg:min-w-72">
+      <label htmlFor="course-search" className="sr-only">Search courses</label>
+      <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-slate" aria-hidden />
+      <input id="course-search" type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Search courses" className="h-11 w-full rounded-full border border-line bg-paper-bright pl-11 pr-4 text-sm font-medium text-ink outline-none transition [color-scheme:light] placeholder:text-slate focus:ring-2 focus:ring-teal" />
     </div>
   )
 }
 
-/** Every published course with search and facet filters; `?category=`, `?level=` etc. in the URL preselect a filter. */
+/** Category buttons: the main way to narrow the list, so they are always visible. They scroll sideways on phones. */
+function CategoryTabs({ facet, value, onChange }: { facet: CourseFacet; value: string; onChange: (value: string) => void }) {
+  return (
+    <div role="group" aria-label="Course category" className="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      {[{ value: '', label: facet.any, count: undefined }, ...facet.options].map((option) => {
+        const selected = option.value === value
+        return (
+          <button key={option.value} type="button" aria-pressed={selected} disabled={option.count === 0 && !selected} onClick={() => onChange(option.value)} className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${selected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink enabled:hover:border-ink'} ${focusRing}`}>
+            {option.label}
+            {option.count !== undefined && <span className={`text-xs tabular-nums ${selected ? 'text-white/70' : 'text-slate'}`}>{option.count}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Every published course with search and filters; `?category=`, `?level=` etc. in the URL preselect a filter. */
 export function CourseCatalogue({ courses, categories, sessions }: Catalogue) {
-  const catalogue = useMemo(() => ({ courses, categories, sessions }), [courses, categories, sessions])
-  const matchers = useMemo(() => createMatchers(sessions), [sessions])
-  const [filters, setFilters] = useState<Filters>(empty)
+  const [filters, setFilters] = useState<CourseFilters>(emptyCourseFilters)
   const [ready, setReady] = useState(false)
 
   // Filters from the URL (e.g. ?category=start-paddling) are applied after mount, so the full
@@ -105,7 +62,7 @@ export function CourseCatalogue({ courses, categories, sessions }: Catalogue) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
-    setFilters({ ...empty, ...Object.fromEntries(Object.keys(empty).map((key) => [key, params.get(key) ?? ''])) })
+    setFilters({ ...emptyCourseFilters, ...Object.fromEntries(Object.keys(emptyCourseFilters).map((key) => [key, params.get(key) ?? ''])) })
     setReady(true)
   }, [])
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -123,46 +80,62 @@ export function CourseCatalogue({ courses, categories, sessions }: Catalogue) {
     else drawerRef.current?.close()
   }, [drawerOpen])
 
-  const results = useMemo(() => courses.filter((course) => matches(course, filters, matchers)), [courses, filters, matchers])
-  const active = (Object.keys(filters) as (keyof Filters)[]).filter((key) => filters[key])
+  const facets = useMemo(() => courseFacets({ courses, categories, sessions }, filters), [courses, categories, sessions, filters])
+  const categoryFacet = facets.find((facet) => facet.key === 'category')
+  const menus = facets.filter((facet) => facet.key !== 'category')
+  // One or two menus fit under the search box on a phone; more go into the pop-up.
+  const useDrawer = menus.length > 2
+
+  const results = useMemo(() => courses.filter((course) => matchesCourse(course, filters, sessions)), [courses, filters, sessions])
+  const active = (Object.keys(filters) as (keyof CourseFilters)[]).filter((key) => filters[key].trim())
+  const menuCount = menus.filter((facet) => filters[facet.key]).length
+  const countLabel = `${results.length} ${results.length === 1 ? 'course' : 'courses'}`
 
   return (
     <>
-      <div className="mx-auto mt-8 max-w-7xl px-5 lg:px-8">
-        <div className="rounded-3xl bg-white p-4 shadow-[0_20px_60px_color-mix(in_srgb,var(--color-ink)_14%,transparent)] sm:p-6">
-          <div className="flex gap-2 lg:hidden">
-            <div className="flex-1"><CourseSearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} /></div>
-            <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={`flex min-h-12 shrink-0 items-center gap-2 rounded-2xl bg-ink px-4 text-sm font-bold text-white ${focusRing}`}><SlidersHorizontal className="size-4" aria-hidden /> Filters{active.filter((k) => k !== 'query').length > 0 && <span className="rounded-full bg-sand px-1.5 text-xs text-ink">{active.filter((k) => k !== 'query').length}</span>}</button>
-          </div>
-          <div className="hidden gap-3 lg:grid lg:grid-cols-4">
+      <div className="mx-auto max-w-7xl space-y-4 px-5 pt-10 lg:px-8 lg:pt-14">
+        {categoryFacet && <CategoryTabs facet={categoryFacet} value={filters.category} onChange={(category) => setFilters({ ...filters, category })} />}
+        <div className="flex flex-wrap gap-2 sm:gap-3">
+          <div className="flex w-full min-w-0 gap-2 lg:w-auto lg:flex-1">
             <CourseSearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} />
-            <Selects filters={filters} setFilters={setFilters} catalogue={catalogue} matchers={matchers} />
+            {useDrawer && <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink transition hover:border-ink lg:hidden ${focusRing}`}><SlidersHorizontal className="size-4" aria-hidden /> Filters{menuCount > 0 && <span className="rounded-full bg-ink px-1.5 text-xs text-white">{menuCount}</span>}</button>}
           </div>
+          {menus.length > 0 && (
+            <div className={`${useDrawer ? 'hidden lg:flex' : 'flex'} w-full gap-2 sm:gap-3 ${menus.length > 3 ? '' : 'lg:w-auto lg:min-w-52'}`}>
+              <FacetMenus facets={menus} filters={filters} setFilters={setFilters} variant="pill" />
+            </div>
+          )}
         </div>
       </div>
 
-      <dialog ref={drawerRef} onClose={() => setDrawerOpen(false)} aria-label="Filter courses" className="mb-0 mt-auto w-full max-w-none rounded-t-3xl bg-white p-0 text-ink backdrop:bg-ink/60 lg:hidden">
-        <div className="max-h-[85vh] overflow-y-auto p-5">
-          <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-xl font-bold">Filter courses</h2><button type="button" onClick={() => setDrawerOpen(false)} className={`flex size-11 items-center justify-center rounded-full border border-line ${focusRing}`} aria-label="Close filters"><X className="size-4" /></button></div>
-          <div className="grid gap-3"><Selects filters={filters} setFilters={setFilters} catalogue={catalogue} matchers={matchers} /></div>
-          <div className="mt-5 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setFilters({ ...empty, query: filters.query })} className={`min-h-12 rounded-2xl border border-line text-sm font-bold ${focusRing}`}>Clear filters</button>
-            <button type="button" onClick={() => setDrawerOpen(false)} className={`min-h-12 rounded-2xl bg-ink text-sm font-extrabold text-white ${focusRing}`}>Show {results.length} courses</button>
+      {useDrawer && (
+        <dialog ref={drawerRef} onClose={() => setDrawerOpen(false)} onClick={(event) => { if (event.target === drawerRef.current) setDrawerOpen(false) }} aria-label="Filter courses" className="mb-0 mt-auto w-full max-w-none rounded-t-3xl bg-white p-0 text-ink backdrop:bg-ink/60 backdrop:backdrop-blur-sm sm:m-auto sm:max-w-md sm:rounded-3xl">
+          <div className="max-h-[85vh] overflow-y-auto p-6">
+            <div className="mb-5 flex items-center justify-between"><h2 className="font-display text-xl font-bold">Filter courses</h2><button type="button" onClick={() => setDrawerOpen(false)} className={`flex size-11 items-center justify-center rounded-full border border-line ${focusRing}`} aria-label="Close filters"><X className="size-4" /></button></div>
+            <div className="grid gap-3"><FacetMenus facets={menus} filters={filters} setFilters={setFilters} variant="card" container={drawerRef} /></div>
+            <div className="mt-6 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setFilters({ ...emptyCourseFilters, query: filters.query, category: filters.category })} className={`min-h-12 rounded-full border border-line text-sm font-semibold ${focusRing}`}>Clear filters</button>
+              <button type="button" onClick={() => setDrawerOpen(false)} className={`min-h-12 rounded-full bg-ink text-sm font-semibold text-white ${focusRing}`}>Show {countLabel}</button>
+            </div>
           </div>
-        </div>
-      </dialog>
+        </dialog>
+      )}
 
-      <section className="mx-auto max-w-7xl px-5 py-12 lg:px-8 lg:py-16" aria-label="Courses">
-        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-semibold text-slate-strong" role="status" aria-live="polite"><span className="font-display text-lg font-bold text-ink">{results.length}</span> of {courses.length} courses</p>
-          {active.length > 0 && <button type="button" onClick={() => setFilters(empty)} className={`min-h-11 w-fit rounded px-2 text-sm font-bold text-teal underline-offset-4 hover:underline ${focusRing}`}>Clear filters</button>}
+      <section className="mx-auto max-w-7xl px-5 pb-12 pt-6 lg:px-8 lg:pb-16" aria-label="Courses">
+        <div className="mb-8 flex min-h-11 flex-wrap items-center gap-2">
+          <p className="mr-2 text-sm font-semibold text-slate-strong" role="status" aria-live="polite">{active.length ? `${results.length} of ${courses.length} courses` : countLabel}</p>
+          {active.map((key) => {
+            const label = key === 'query' ? `“${filters.query.trim()}”` : courseFilterLabel(key, filters[key], categories)
+            return <button key={key} type="button" onClick={() => setFilters({ ...filters, [key]: '' })} aria-label={`Remove filter: ${label}`} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full bg-sand-soft px-3.5 text-xs font-semibold text-ink transition hover:bg-line ${focusRing}`}>{label}<X className="size-3.5" aria-hidden /></button>
+          })}
+          {active.length > 1 && <button type="button" onClick={() => setFilters(emptyCourseFilters)} className={`min-h-9 rounded px-2 text-xs font-bold text-teal-strong underline-offset-4 hover:underline ${focusRing}`}>Clear all</button>}
         </div>
         {results.length === 0 ? (
           <div className="flex flex-col items-center rounded-3xl border border-dashed border-ink/15 bg-white px-6 py-16 text-center">
             <SearchX className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
             <h2 className="mt-4 font-display text-2xl font-bold">No courses found</h2>
             <p className="mt-2 max-w-sm text-sm leading-6 text-slate">Try a different search or remove a filter.</p>
-            <button type="button" onClick={() => setFilters(empty)} className={`mt-6 min-h-11 rounded-full bg-ink px-5 text-sm font-bold text-white ${focusRing}`}>Clear filters</button>
+            <button type="button" onClick={() => setFilters(emptyCourseFilters)} className={`mt-6 min-h-11 rounded-full bg-ink px-5 text-sm font-bold text-white ${focusRing}`}>Clear filters</button>
           </div>
         ) : (
           <div className="space-y-14">

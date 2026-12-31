@@ -19,6 +19,7 @@ import { ApiError, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import { BALANCE_DUE_DAYS_BEFORE, courseDeposit, type Course } from '@/lib/academy'
 import { toE164 } from '@/lib/phone'
+import { SPAM_TRAP_FIELD, trapValue } from '@/lib/spam-trap'
 import { enquiryService } from '@/services/enquiry.service'
 import type { ApiCertificateCheck, CareerExperience, SchoolProgrammeInterest } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
@@ -108,7 +109,7 @@ const phone = (value: unknown) => {
  * the required consent checkbox is already ticked when this runs. `website` is the hidden spam-trap field.
  */
 export async function submitEnquiry(kind: 'careers' | 'schools' | 'contact', payload: Record<string, unknown>): Promise<ServiceResult<{ reference: string }>> {
-  const website = str(payload.website)
+  const website = trapValue(payload[SPAM_TRAP_FIELD])
   const contact = { email: str(payload.email) ?? '', phone: phone(payload.phone), website }
   switch (kind) {
     case 'contact':
@@ -128,7 +129,8 @@ export async function submitEnquiry(kind: 'careers' | 'schools' | 'contact', pay
         preferredLocation: str(payload.location),
         experience,
         qualifications: str(payload.qualifications),
-        message: str(payload.message),
+        // The API has no programme field and files every careers enquiry under one subject, so the message names it.
+        message: [str(payload.programme) && `Programme: ${str(payload.programme)}`, str(payload.message)].filter(Boolean).join('\n\n') || undefined,
         consent: true,
         newsletterOptIn: !!payload.marketing,
       })

@@ -2,12 +2,13 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
-import { CheckboxField, SelectField, ServiceForm, TextAreaField, TextField, isEmail } from '@/components/academy/form-kit'
+import { SpamTrap, CheckboxField, SelectField, ServiceForm, TextAreaField, TextField, isEmail } from '@/components/academy/form-kit'
 import { focusRing } from '@/components/locations/primitives'
 import { cn } from '@/lib/utils'
 import { BUDGET_OPTIONS, ENQUIRY_TYPES, GROUP_LOCATIONS, OPEN_TO_RECOMMENDATIONS, TIME_OPTIONS, activityOptionsFor, type EnquiryType } from '@/lib/groups'
 import { STATUS_LABELS } from '@/lib/locations'
 import { submitGroupEnquiry } from '@/lib/enquiry-service'
+import { SPAM_TRAP_FIELD, trapValue } from '@/lib/spam-trap'
 
 type Preset = { type?: EnquiryType; activity?: string; location?: string }
 type Ctx = { preset: Preset; choose: (preset: Preset) => void }
@@ -63,7 +64,7 @@ export function GroupEnquiryForm() {
       validate={(data) => {
         const e: Record<string, string> = {}
         // Honeypot: real visitors never see or fill this field.
-        if (String(data.get('website') ?? '')) e.website = 'Submission blocked.'
+        if (trapValue(data.get(SPAM_TRAP_FIELD))) e.website = 'Submission blocked.'
         if (!String(data.get('name') ?? '').trim()) e.name = 'Enter your full name.'
         if (!isEmail(String(data.get('email') ?? ''))) e.email = 'Enter a valid email address.'
         if (!INDIAN_PHONE.test(String(data.get('phone') ?? '').replace(/\s/g, ''))) e.phone = 'Enter a 10-digit Indian mobile number, e.g. +91 98765 43210.'
@@ -77,7 +78,7 @@ export function GroupEnquiryForm() {
         if (!data.get('consent')) e.consent = 'Please agree so we can use your details to respond to this enquiry.'
         return e
       }}
-      submit={(data) => submitGroupEnquiry(Object.fromEntries([...data.entries()].filter(([key]) => key !== 'website')))}
+      submit={(data) => submitGroupEnquiry(Object.fromEntries([...data.entries()].filter(([key]) => key !== SPAM_TRAP_FIELD)))}
     >
       {(errors) => (
         <>
@@ -115,9 +116,7 @@ export function GroupEnquiryForm() {
           </fieldset>
 
           {/* Honeypot field for basic spam protection; hidden from people and assistive tech. */}
-          <div className="absolute -left-[9999px]" aria-hidden>
-            <label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
-          </div>
+          <SpamTrap />
 
           <div className="space-y-3 border-t border-mist pt-6">
             <p className="flex gap-2 text-xs leading-5 text-slate"><ShieldCheck className="size-4 shrink-0 text-success" aria-hidden />We use these details only to respond to your group enquiry and plan your experience. An enquiry is not a booking.</p>

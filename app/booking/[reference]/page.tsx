@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { BookingManage } from '@/components/booking/booking-manage'
+import { LeaveBookingButton } from '@/components/booking/leave-booking-button'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
 
@@ -23,8 +24,9 @@ export default async function BookingPage({ params }: Props) {
   return (
     <main className="min-h-screen bg-paper text-ink">
       <SiteHeader />
-      <section className="bg-ink pb-12 pt-36 text-white lg:pt-44">
+      <section className="bg-ink pb-12 pt-28 text-white lg:pt-32">
         <div className="mx-auto max-w-3xl px-5 lg:px-8">
+          <LeaveBookingButton />
           <p className="text-xs font-bold uppercase tracking-[0.25em] text-teal-pale">Your booking</p>
           <h1 className="mt-4 font-display text-4xl font-black tracking-tight sm:text-5xl">{reference}</h1>
         </div>
