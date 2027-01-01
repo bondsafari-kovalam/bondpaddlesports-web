@@ -377,7 +377,7 @@ export function RelatedActivities({ related }: { related: Activity[] }) {
 
 const nextStepContent: Record<NextStep, { eyebrow: string; title: string; text: string; href: string; cta: string }> = {
   academy: { eyebrow: 'Bond Safari Academy', title: 'From first stroke to future guide.', text: 'Build confidence, learn safely and discover a pathway into paddlesport leadership.', href: ROUTES.academy, cta: 'Discover Academy courses' },
-  membership: { eyebrow: 'Membership', title: 'More water. More reasons to return.', text: 'Free Bond Safari Club membership across the Bond Group, or Bond Blue from ₹999 a year.', href: ROUTES.membership, cta: 'Compare membership' },
+  membership: { eyebrow: 'Membership', title: 'More water. More reasons to return.', text: 'Compare our membership plans and the benefits each one brings.', href: ROUTES.membership, cta: 'Compare membership' },
   'season-pass': { eyebrow: 'Paddle Season Pass', title: 'Make paddling part of your season.', text: 'Launching with live schedules.', href: ROUTES.seasonPass, cta: 'Explore the Season Pass' },
   'longer-experience': { eyebrow: 'Go further', title: 'Explore a longer paddling experience.', text: 'Take the next step with a longer trip on the water.', href: ROUTES.activities, cta: 'See all activities' },
 }

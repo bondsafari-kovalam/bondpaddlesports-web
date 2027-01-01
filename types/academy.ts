@@ -192,6 +192,32 @@ export type GeneralEnquiryBody = {
   website?: string
 }
 
+export type GroupType = 'corporate_team' | 'school_or_college' | 'friends_or_family' | 'club_or_community' | 'private_group' | 'travel_or_tourism_partner' | 'other'
+export type PreferredTime = 'morning' | 'afternoon' | 'evening' | 'flexible'
+export type BudgetBand = 'prefer_to_discuss' | 'under_1000' | '1000_to_2500' | 'above_2500'
+
+/** POST /enquiries/group: the Groups & Corporate form. Mirrors the API's strict body: blank optional fields are left out. */
+export type GroupEnquiryBody = {
+  name: string
+  organisation?: string
+  email: string
+  /** E.164. */
+  phone?: string
+  groupType: GroupType
+  participants: number
+  preferredLocation?: string
+  preferredActivity?: string
+  /** YYYY-MM-DD */
+  preferredDate?: string
+  alternativeDate?: string
+  preferredTime?: PreferredTime
+  budgetBand?: BudgetBand
+  message?: string
+  consent: true
+  newsletterOptIn?: boolean
+  website?: string
+}
+
 /** POST /enquiries/booking-lead: the guest's details from step 1 of the booking page. */
 export type BookingLeadBody = {
   name: string

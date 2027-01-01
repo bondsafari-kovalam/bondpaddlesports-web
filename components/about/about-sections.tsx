@@ -3,16 +3,17 @@ import { ActivityCategoryCard } from '@/components/activities/activity-card'
 import { QualificationPathway } from '@/components/academy/qualification-pathway'
 import { LocationTile } from '@/components/locations/location-card'
 import { Eyebrow, focusRing } from '@/components/locations/primitives'
-import { activities } from '@/lib/activities'
 import { PARTNER_STATEMENT } from '@/lib/academy'
 import { BOND_PHOTOS } from '@/lib/gallery'
-import { locations } from '@/lib/locations'
-import { BOND_BLUE_OPTIONS, SEASON_PASS, formatRupee } from '@/lib/membership'
 import { ROUTES } from '@/lib/site'
 import { ParallaxImage, RevealGroup, RevealLines } from '@/components/motion/reveal'
 import { HeroBackdrop } from '@/components/site/hero-backdrop'
 import { SectionNav } from '@/components/site/section-nav'
 import { HERO_IMAGES } from '@/lib/hero-images'
+import { MembershipNotice } from '@/components/membership/membership-notice'
+import { planHref, planPriceLabel } from '@/lib/membership'
+import { getAboutActivities, getAboutLocations } from '@/services/about.service'
+import { getMembership } from '@/services/membership.service'
 
 const gold = `inline-flex min-h-12 items-center justify-center rounded-full bg-sand px-7 text-sm font-semibold text-ink transition hover:bg-white ${focusRing}`
 const ghost = `inline-flex min-h-12 items-center justify-center rounded-full border border-white/40 px-7 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-ink ${focusRing}`
@@ -115,21 +116,26 @@ export function OurPurpose() {
   )
 }
 
-export function OurExperiences() {
-  const core = activities.filter((activity) => activity.featured)
+/** Three activities from the admin panel. */
+export async function OurExperiences() {
+  const shown = await getAboutActivities()
+  if (!shown.length) return null
   return (
     <section id="experiences" className="mx-auto max-w-7xl scroll-mt-16 px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="experiences-title">
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div><Eyebrow>Our experiences</Eyebrow><h2 id="experiences-title" className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Find your way onto the water.</RevealLines></h2></div>
         <a href={ROUTES.activities} className={textLink}>All activities <ArrowRight className="size-4" aria-hidden /></a>
       </div>
-      <RevealGroup className="mt-12 grid gap-5 md:grid-cols-3">{core.map((activity) => <ActivityCategoryCard key={activity.slug} activity={activity} />)}</RevealGroup>
+      <RevealGroup className="mt-12 grid gap-5 md:grid-cols-3">{shown.map((activity) => <ActivityCategoryCard key={activity.slug} activity={activity} />)}</RevealGroup>
     </section>
   )
 }
 
-export function OurLocations() {
-  const shown = locations.filter((location) => location.hasDetailPage)
+/** Up to four locations from the admin panel; fewer than three share the row with wider tiles. */
+export async function OurLocations() {
+  const shown = await getAboutLocations()
+  if (!shown.length) return null
+  const few = shown.length < 3
   return (
     <section id="locations" className="scroll-mt-16 border-t border-line px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="locations-title">
       <div className="mx-auto max-w-7xl">
@@ -141,7 +147,7 @@ export function OurLocations() {
           </div>
           <a href={ROUTES.locations} className={textLink}>Explore all locations <ArrowRight className="size-4" aria-hidden /></a>
         </div>
-        <RevealGroup className="-mx-5 mt-12 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">{shown.map((location) => <LocationTile key={location.slug} location={location} className="w-[70vw] shrink-0 snap-start sm:w-[42vw] lg:w-auto" />)}
+        <RevealGroup className={`-mx-5 mt-12 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 [scrollbar-width:none] lg:mx-0 lg:grid lg:overflow-visible lg:px-0 ${few ? 'lg:grid-cols-2' : 'lg:grid-cols-4'}`}>{shown.map((location) => <LocationTile key={location.slug} location={location} className={`w-[70vw] shrink-0 snap-start sm:w-[42vw] lg:w-auto ${few ? 'lg:aspect-[16/10]' : ''}`} />)}
         </RevealGroup>
       </div>
     </section>
@@ -215,14 +221,11 @@ export function SafetyApproach() {
   )
 }
 
-export function AboutMembership() {
-  const items = [
-    { name: 'Bond Safari Club', price: 'Free', text: 'Your free membership across participating Bond businesses.', href: `${ROUTES.membership}#club` },
-    { name: 'Bond Blue', price: `From ${formatRupee(Math.min(...BOND_BLUE_OPTIONS.map((o) => o.price)))}/year`, text: 'Paid membership with eligible member benefits.', href: `${ROUTES.membership}#bond-blue` },
-    { name: 'Paddle Season Pass', price: `${formatRupee(SEASON_PASS.price)}/season`, text: 'Seasonal paddling benefits, subject to the pass terms.', href: `${ROUTES.membership}#season-pass` },
-  ]
+/** Plans and prices from the admin panel. */
+export async function AboutMembership() {
+  const { plans, source } = await getMembership()
   return (
-    <section id="community" className="scroll-mt-16 border-t border-line bg-paper-bright px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="community-title">
+    <section id="community" data-membership-source={source} className="scroll-mt-16 border-t border-line bg-paper-bright px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="community-title">
       <div className="mx-auto max-w-7xl">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
@@ -232,17 +235,18 @@ export function AboutMembership() {
           </div>
           <a href={ROUTES.membership} className={textLink}>Explore membership <ArrowRight className="size-4" aria-hidden /></a>
         </div>
-        <RevealGroup as="ul" className="mt-12 grid border-t border-line md:grid-cols-3">{items.map((item) => (
-            <li key={item.name} className="border-b border-line md:border-b-0 md:border-r md:last:border-r-0 md:first:*:pl-0">
-              <a href={item.href} className={`group flex h-full flex-col py-8 md:px-8 ${focusRing}`}>
-                <span className="text-sm text-slate">{item.name}</span>
-                <span className="mt-2 font-display text-3xl font-black tracking-tight">{item.price}</span>
-                <span className="mt-3 flex-1 text-sm leading-6 text-slate-strong">{item.text}</span>
+        <RevealGroup as="ul" className="mt-12 grid border-t border-line md:grid-cols-3">{plans.map((plan) => (
+            <li key={plan.code} className="border-b border-line md:border-b-0 md:border-r md:last:border-r-0 md:first:*:pl-0">
+              <a href={planHref(plan)} className={`group flex h-full flex-col py-8 md:px-8 ${focusRing}`}>
+                <span className="text-sm text-slate">{plan.name}</span>
+                <span className="mt-2 font-display text-3xl font-black tracking-tight">{planPriceLabel(plan)}</span>
+                <span className="mt-3 flex-1 text-sm leading-6 text-slate-strong">{plan.description || plan.tagline}</span>
                 <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-strong transition group-hover:text-ink">See details <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
               </a>
             </li>
           ))}
         </RevealGroup>
+        <MembershipNotice source={source} />
       </div>
     </section>
   )

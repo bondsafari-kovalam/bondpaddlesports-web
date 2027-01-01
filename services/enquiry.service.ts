@@ -1,7 +1,7 @@
-import { ApiError, api } from '@/lib/api/client'
+import { API_TIMEOUT_MS, ApiError, WRITE_TIMEOUT_MS, api } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import type { ServiceResult } from '@/lib/academy-service'
-import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, BookingLeadBody, FeedbackBody, GeneralEnquiryBody, NotifyMeBody } from '@/types/academy'
+import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, BookingLeadBody, FeedbackBody, GeneralEnquiryBody, GroupEnquiryBody, NotifyMeBody } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
 
 /**
@@ -39,9 +39,12 @@ function failureMessage(error: unknown) {
   return 'Something went wrong on our side. Please try again later.'
 }
 
-async function postEnquiry(path: string, body: object): Promise<ServiceResult<{ reference: string }>> {
+/** `viaSite`: `path` is a route of this website (app/api), which passes the enquiry on to the API. */
+async function postEnquiry(path: string, body: object, { viaSite = false } = {}): Promise<ServiceResult<{ reference: string }>> {
   try {
     const { data } = await api.post<ApiSuccess<ApiEnquiryReceipt>>(path, body, {
+      ...(viaSite ? { baseURL: '' } : {}),
+      timeout: viaSite ? WRITE_TIMEOUT_MS : API_TIMEOUT_MS,
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `web-${PAGE_SALT}-${hash(path + JSON.stringify(body))}` },
     })
     return { ok: true, data: { reference: data.data.reference } }
@@ -58,6 +61,7 @@ function compact<T extends object>(body: T): T {
 
 export const enquiryService = {
   general: (body: GeneralEnquiryBody) => postEnquiry(endpoints.enquiries.general(), compact(body)),
+  group: (body: GroupEnquiryBody) => postEnquiry('/api/enquiries/group', compact(body), { viaSite: true }),
   academy: (body: AcademyEnquiryBody) => postEnquiry(endpoints.enquiries.academy(), compact(body)),
   academyCareers: (body: AcademyCareersBody) => postEnquiry(endpoints.enquiries.academyCareers(), compact(body)),
   academySchools: (body: AcademySchoolsBody) => postEnquiry(endpoints.enquiries.academySchools(), compact(body)),

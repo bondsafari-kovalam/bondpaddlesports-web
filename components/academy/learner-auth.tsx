@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, MailCheck } from 'lucide-react'
 import { CheckboxField, DateOfBirthField, Field, TextField, inputClass, isEmail, primaryButton } from '@/components/academy/form-kit'
@@ -12,9 +12,9 @@ import type { RegisterLearnerBody } from '@/types/learner'
 
 /** Mirrors the API's learner password policy, so most mistakes show before sending. The API still decides. */
 export const PASSWORD_MIN = 10
-const PASSWORD_HINT = `At least ${PASSWORD_MIN} characters, with at least 4 different characters. Don’t use your email name.`
+export const PASSWORD_HINT = `At least ${PASSWORD_MIN} characters, with at least 4 different characters. Don’t use your email name.`
 
-function passwordProblem(password: string, email: string) {
+export function passwordProblem(password: string, email: string) {
   if (password.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
   if (new Set(password).size < 4) return 'Use at least 4 different characters.'
   const name = email.split('@')[0]?.toLowerCase()
@@ -24,7 +24,7 @@ function passwordProblem(password: string, email: string) {
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
 
-function useFocusFirstError() {
+export function useFocusFirstError() {
   const formRef = useRef<HTMLFormElement>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -33,19 +33,25 @@ function useFocusFirstError() {
   return { formRef, focusErrors: () => setAttempt((n) => n + 1) }
 }
 
-function FormError({ children }: { children: ReactNode }) {
+export function FormError({ children }: { children: ReactNode }) {
   return <p role="alert" tabIndex={-1} className="flex gap-2 rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger outline-none"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{children}</p>
 }
 
-function Success({ children }: { children: ReactNode }) {
+export function Success({ children }: { children: ReactNode }) {
   return <p role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success"><CheckCircle2 className="size-5 shrink-0" aria-hidden /><span>{children}</span></p>
 }
 
-function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
-  return <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>{busy && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />}{children}</button>
+const never = () => () => {}
+/**
+ * Off until the page's scripts run: a click (or Enter) before that would let the browser send the form itself, which
+ * puts the e-mail and password in the address.
+ */
+export function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
+  const ready = useSyncExternalStore(never, () => true, () => false)
+  return <button type="submit" disabled={busy || !ready} className={`${primaryButton} w-full`}>{busy && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />}{children}</button>
 }
 
-const linkClass = `font-bold text-teal underline-offset-4 hover:underline ${focusRing}`
+export const linkClass = `font-bold text-teal underline-offset-4 hover:underline ${focusRing}`
 
 /** The card the auth pages sit in (same card style as the enrolment form). */
 export function AuthCard({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
@@ -59,7 +65,7 @@ export function AuthCard({ title, intro, children }: { title: string; intro?: Re
 }
 
 /** A password input with a show / hide switch. The label stays "Password", so the field is found by it. */
-function PasswordField({ label, error, hint, ...props }: { label: string; error?: string; hint?: string; name: string; autoComplete: string; maxLength?: number }) {
+export function PasswordField({ label, error, hint, ...props }: { label: string; error?: string; hint?: string; name: string; autoComplete: string; maxLength?: number }) {
   const [shown, setShown] = useState(false)
   return (
     <Field label={label} error={error} hint={hint}>
@@ -244,7 +250,31 @@ export function RegisterForm({ next }: { next?: string }) {
 
 // ---- forgot / reset password -----------------------------------------------------------------------------------------
 
-export function ForgotPasswordForm() {
+/** Which sign-in the password and e-mail pages belong to: the Academy, or joining a membership (member-auth.tsx). */
+export type AuthArea = {
+  service: {
+    forgotPassword: (email: string) => Promise<{ message: string }>
+    resetPassword: (token: string, newPassword: string) => Promise<{ message: string }>
+    verifyEmail: (token: string) => Promise<unknown>
+  }
+  errorMessage: (error: unknown, fallback?: string) => string
+  signIn: { href: string; label: string }
+  forgotHref: string
+  /** Where to go once the e-mail address is verified. */
+  verified: ReactNode
+  verifyHelp: ReactNode
+}
+
+const ACADEMY_AREA: AuthArea = {
+  service: learnerService,
+  errorMessage: learnerErrorMessage,
+  signIn: { href: '/academy/login', label: 'Sign in' },
+  forgotHref: '/academy/forgot-password',
+  verified: <a href="/account/courses" className={primaryButton}>Go to my courses</a>,
+  verifyHelp: <>Signed in? You can send a new link from <a href="/account/courses" className={linkClass}>My courses</a>.</>,
+}
+
+export function ForgotPasswordForm({ area = ACADEMY_AREA }: { area?: AuthArea }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [done, setDone] = useState('')
@@ -263,9 +293,9 @@ export function ForgotPasswordForm() {
     setError('')
     setBusy(true)
     try {
-      setDone((await learnerService.forgotPassword(email)).message)
+      setDone((await area.service.forgotPassword(email)).message)
     } catch (failure) {
-      setMessage(learnerErrorMessage(failure))
+      setMessage(area.errorMessage(failure))
       focusErrors()
     } finally {
       setBusy(false)
@@ -278,14 +308,14 @@ export function ForgotPasswordForm() {
       {message && <FormError>{message}</FormError>}
       <TextField label="Email" name="email" type="email" autoComplete="email" error={error || undefined} />
       <SubmitButton busy={busy}>Send reset link</SubmitButton>
-      <p className="text-sm"><a href="/academy/login" className={linkClass}>Back to sign in</a></p>
+      <p className="text-sm"><a href={area.signIn.href} className={linkClass}>Back to sign in</a></p>
     </form>
   )
 }
 
 const LINK_TOKEN = /^[A-Za-z0-9_-]{43}$/
 
-export function ResetPasswordForm({ token }: { token?: string }) {
+export function ResetPasswordForm({ token, area = ACADEMY_AREA }: { token?: string; area?: AuthArea }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [done, setDone] = useState('')
@@ -293,7 +323,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
   const { formRef, focusErrors } = useFocusFirstError()
 
   if (!token || !LINK_TOKEN.test(token)) {
-    return <FormError>This link is invalid or has expired. <a href="/academy/forgot-password" className="underline">Ask for a new one.</a></FormError>
+    return <FormError>This link is invalid or has expired. <a href={area.forgotHref} className="underline">Ask for a new one.</a></FormError>
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -309,18 +339,18 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     setError('')
     setBusy(true)
     try {
-      setDone((await learnerService.resetPassword(token!, password)).message)
+      setDone((await area.service.resetPassword(token!, password)).message)
     } catch (failure) {
       const fields = fieldErrors(failure)
       if (fields.newPassword) setError(`Password ${fields.newPassword}.`)
-      setMessage(learnerErrorMessage(failure))
+      setMessage(area.errorMessage(failure))
       focusErrors()
     } finally {
       setBusy(false)
     }
   }
 
-  if (done) return <div className="space-y-4"><Success>{done}</Success><a href="/academy/login" className={primaryButton}>Sign in</a></div>
+  if (done) return <div className="space-y-4"><Success>{done}</Success><a href={area.signIn.href} className={primaryButton}>{area.signIn.label}</a></div>
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
       {message && <FormError>{message}</FormError>}
@@ -332,7 +362,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
 
 // ---- verify email ----------------------------------------------------------------------------------------------------
 
-export function VerifyEmail({ token }: { token?: string }) {
+export function VerifyEmail({ token, area = ACADEMY_AREA }: { token?: string; area?: AuthArea }) {
   const valid = !!token && LINK_TOKEN.test(token)
   const [state, setState] = useState<'checking' | 'verified' | 'failed'>(valid ? 'checking' : 'failed')
   const [message, setMessage] = useState(valid ? '' : 'This link is invalid or has expired. Ask for a new one.')
@@ -341,28 +371,28 @@ export function VerifyEmail({ token }: { token?: string }) {
   useEffect(() => {
     if (!valid || started.current) return
     started.current = true
-    learnerService.verifyEmail(token!).then(
+    area.service.verifyEmail(token!).then(
       () => setState('verified'),
       (error) => {
-        setMessage(learnerErrorMessage(error, 'We couldn’t verify your email. Please try again.'))
+        setMessage(area.errorMessage(error, 'We couldn’t verify your email. Please try again.'))
         setState('failed')
       },
     )
-  }, [token, valid])
+  }, [token, valid, area])
 
   if (state === 'checking') return <p className="flex items-center gap-2 text-sm text-slate" role="status"><Loader2 className="size-4 animate-spin" aria-hidden />Checking your link…</p>
   if (state === 'verified') {
     return (
       <div className="space-y-4">
         <p role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success"><MailCheck className="size-5 shrink-0" aria-hidden />Your email address is verified.</p>
-        <a href="/account/courses" className={primaryButton}>Go to my courses</a>
+        {area.verified}
       </div>
     )
   }
   return (
     <div className="space-y-4">
       <FormError>{message}</FormError>
-      <p className="text-sm text-slate">Signed in? You can send a new link from <a href="/account/courses" className={linkClass}>My courses</a>.</p>
+      <p className="text-sm text-slate">{area.verifyHelp}</p>
     </div>
   )
 }

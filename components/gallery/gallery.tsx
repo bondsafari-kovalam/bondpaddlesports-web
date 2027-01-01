@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { ChevronLeft, ChevronRight, CloudOff, Compass, GraduationCap, ImageOff, LayoutGrid, MapPin, Mountain, RotateCw, Users, Waves, X, type LucideIcon } from 'lucide-react'
 import { focusRing } from '@/components/locations/primitives'
-import { Ripples } from '@/components/membership/membership-sections'
+import { Ripples } from '@/components/membership/ripples'
 import { GALLERY_CATEGORIES, LAYOUT_PREVIEW_ITEMS, type GalleryCategoryId, type GalleryItem } from '@/lib/gallery'
 import { locations } from '@/lib/locations'
 

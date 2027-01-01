@@ -1,6 +1,6 @@
 'use client'
 
-import type { RefObject } from 'react'
+import { useId, type RefObject } from 'react'
 import { Select } from '@base-ui/react/select'
 import { AlertCircle, Check, ChevronDown } from 'lucide-react'
 
@@ -33,6 +33,7 @@ export function SelectMenu({
   hideLabel = false,
   name,
   error,
+  hint,
   optional,
 }: {
   label: string
@@ -45,13 +46,18 @@ export function SelectMenu({
   /** `field` variant: submitted with the form under this name. */
   name?: string
   error?: string
+  /** `field` variant: a short note under the control. */
+  hint?: string
   optional?: boolean
 }) {
+  const id = useId()
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const items = Object.fromEntries(options.map((option) => [option.value, option.label]))
 
   const trigger = (
     <Select.Trigger
       aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy}
       className={
         variant === 'field'
           ? 'group mt-2 flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-line bg-paper-bright px-4 py-3 text-left text-sm font-semibold text-ink outline-none transition focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30 data-[popup-open]:border-teal aria-[invalid=true]:border-danger'
@@ -73,7 +79,8 @@ export function SelectMenu({
         <div>
           <Select.Label className="text-xs font-bold uppercase leading-6 tracking-wider text-slate">{label}{optional && <span className="ml-1 font-semibold normal-case tracking-normal">(optional)</span>}</Select.Label>
           {trigger}
-          {error && <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-danger"><AlertCircle className="size-3.5" aria-hidden />{error}</p>}
+          {hint && <p id={`${id}-hint`} className="mt-1.5 text-xs text-slate">{hint}</p>}
+          {error && <p id={`${id}-error`} className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-danger"><AlertCircle className="size-3.5" aria-hidden />{error}</p>}
         </div>
       ) : variant === 'card' ? (
         <div className="rounded-2xl border border-line bg-paper-bright px-4 py-3 transition-colors focus-within:border-teal focus-within:ring-2 focus-within:ring-teal/30 has-[[data-popup-open]]:border-teal">

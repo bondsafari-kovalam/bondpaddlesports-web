@@ -8,7 +8,10 @@ import { ExpandingFilm, ScrollRevealText } from '@/components/motion/scroll-stor
 import { FILMS } from '@/lib/media'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
+import { MembershipNotice } from '@/components/membership/membership-notice'
+import { planHref, planPrice, type MembershipPlan } from '@/lib/membership'
 import { loadBookingCatalogue } from '@/services/booking-search.service'
+import { getMembership } from '@/services/membership.service'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 
@@ -22,10 +25,11 @@ export const metadata: Metadata = {
 }
 
 // A Server Component: only the booking panel, motion wrappers and films hydrate on the client.
-const memberships = [
-  { name: 'Bond Safari Club', activity: 'Canoeing', image: '/images/bond/afternoon-paddle-by-the-reeds.jpg', text: 'Free membership across the Bond Group.', price: 'Free', note: 'No yearly fee', href: '/membership#club' },
-  { name: 'Bond Blue', activity: 'Kayaking', image: '/images/bond/red-kayak-at-the-shoreline-from-above.jpg', text: '15% off, double Pearls and more.', price: 'From ₹999', note: 'per year', href: '/membership#bond-blue', featured: true },
-  { name: 'Paddle Season Pass', activity: 'Stand-up paddleboarding', image: '/images/bond/sup-paddling-at-sunset.jpg', text: 'Make paddling part of your season.', price: 'Launching soon', note: 'With live schedules', href: '/membership#season-pass' },
+/** Photo and paddling style on each membership card, in order; names and prices come from the admin panel. */
+const CARD_LOOKS = [
+  { activity: 'Canoeing', image: '/images/bond/afternoon-paddle-by-the-reeds.jpg' },
+  { activity: 'Kayaking', image: '/images/bond/red-kayak-at-the-shoreline-from-above.jpg' },
+  { activity: 'Stand-up paddleboarding', image: '/images/bond/sup-paddling-at-sunset.jpg' },
 ]
 
 // The gold contact chip printed on a bank card.
@@ -48,9 +52,20 @@ function Contactless() {
   )
 }
 
-function MembershipCard({ tier, delay }: { tier: (typeof memberships)[number]; delay: number }) {
+function MembershipCard({ plan, index }: { plan: MembershipPlan; index: number }) {
+  const price = planPrice(plan)
+  const look = CARD_LOOKS[index % CARD_LOOKS.length]
+  const tier = {
+    ...look,
+    name: plan.name,
+    text: plan.tagline || plan.description,
+    price: price.text,
+    note: price.unit ? `per ${price.unit}` : plan.type === 'free' && !plan.comingSoon ? 'No yearly fee' : 'Details to follow',
+    href: planHref(plan),
+    featured: plan.type === 'annual',
+  }
   return (
-    <Reveal as="article" delay={delay} className="group">
+    <Reveal as="article" delay={index * 0.1} className="group">
       <a href={tier.href} className={`relative block aspect-[1.586/1] overflow-hidden rounded-[1.25rem] bg-ink text-white shadow-[0_20px_40px_-18px_rgba(16,36,31,.55)] transition duration-500 [transform:perspective(900px)] group-hover:-translate-y-1.5 group-hover:[transform:perspective(900px)_rotateX(4deg)] group-hover:shadow-[0_32px_50px_-20px_rgba(16,36,31,.6)] ${tier.featured ? 'ring-2 ring-sand' : 'ring-1 ring-white/10'}`} aria-label={`${tier.name}: ${tier.price}`}>
         <div className="absolute inset-0"><ParallaxImage src={tier.image} alt="" className="size-full" imgClassName="transition duration-1000 group-hover:scale-105" strength={5} sizes="(min-width: 768px) 33vw, 100vw" /></div>
         <div className="absolute inset-0 bg-gradient-to-br from-ink-deep/70 via-ink/25 to-ink-deep/85" />
@@ -91,7 +106,7 @@ function MembershipCard({ tier, delay }: { tier: (typeof memberships)[number]; d
 export default async function Page() {
   // The booking panel's choices from the Admin Panel. A failure shows an error with a retry in the panel, never
   // built-in choices (they could offer locations or activities that can't be booked).
-  const catalogue = await loadBookingCatalogue()
+  const [catalogue, membership] = await Promise.all([loadBookingCatalogue(), getMembership()])
   return (
     <main className="min-h-screen overflow-x-clip bg-paper text-ink">
       <SiteHeader />
@@ -117,7 +132,7 @@ export default async function Page() {
 
       <section id="academy" className="mx-auto grid max-w-7xl gap-12 px-5 py-24 lg:grid-cols-[.9fr_1.1fr] lg:items-center lg:px-8 lg:py-32"><Reveal className="relative overflow-hidden rounded-3xl bg-ink-soft p-8 text-white sm:p-12"><div className="absolute -right-16 -top-16 size-56 rounded-full border-[24px] border-teal-bright/15" /><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-pale">Bond Safari Academy</p><h2 className="mt-5 font-display text-4xl font-black leading-tight sm:text-5xl"><RevealLines delay={0.2}>From first<br />stroke to<br /><span className="text-sand">future guide.</span></RevealLines></h2><p className="mt-6 max-w-sm text-sm leading-6 text-white/70">Build confidence, learn safely and discover a pathway into paddlesport leadership.</p><a href="/academy" className="mt-8 inline-flex items-center rounded-full bg-white px-5 py-3 text-sm font-bold text-ink">Explore the Academy <ArrowRight className="ml-2 size-4" /></a></Reveal><div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Learn with purpose</p><h2 className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Try. Learn.<br />Qualify. Lead.</RevealLines></h2><p className="mt-6 max-w-lg text-base leading-7 text-slate">A clear qualification pathway for curious beginners, aspiring guides and professional paddlesport learners.</p><div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3">{['Try', 'Learn', 'Qualify', 'Lead', 'Coach', 'Tutor'].map((step, i) => <Reveal key={step} delay={i * 0.06} className="rounded-2xl border border-line bg-white p-4"><span className="text-xs font-bold text-teal">0{i + 1}</span><p className="mt-6 font-display text-lg font-bold">{step}</p></Reveal>)}</div><p className="mt-6 text-xs text-slate-light">Paddle UK courses from 2027, subject to approval.</p></div></section>
 
-      <section id="membership" className="bg-mist px-5 py-24 lg:px-8 lg:py-28"><div className="mx-auto max-w-7xl"><div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Stay in the flow</p><h2 className="mt-3 font-display text-4xl font-black sm:text-5xl"><RevealLines>More water.<br />More reasons to return.</RevealLines></h2></div><a href="/membership" className="text-sm font-bold text-teal">Compare membership <ArrowRight className="ml-1 inline size-4" /></a></div><div className="mt-12 grid gap-5 md:grid-cols-3">{memberships.map((tier, i) => <MembershipCard key={tier.name} tier={tier} delay={i * 0.1} />)}</div></div></section>
+      <section id="membership" data-membership-source={membership.source} className="bg-mist px-5 py-24 lg:px-8 lg:py-28"><div className="mx-auto max-w-7xl"><div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Stay in the flow</p><h2 className="mt-3 font-display text-4xl font-black sm:text-5xl"><RevealLines>More water.<br />More reasons to return.</RevealLines></h2></div><a href="/membership" className="text-sm font-bold text-teal">Compare membership <ArrowRight className="ml-1 inline size-4" /></a></div><div className="mt-12 grid gap-5 md:grid-cols-3">{membership.plans.map((plan, i) => <MembershipCard key={plan.code} plan={plan} index={i} />)}</div><MembershipNotice source={membership.source} className="mt-8" /></div></section>
 
       <section id="groups-corporate" className="relative overflow-hidden bg-sand px-5 py-20 text-ink lg:px-8"><div className="absolute -right-20 -top-28 size-96 rounded-full border-[52px] border-white/10" /><div className="relative mx-auto flex max-w-7xl flex-col justify-between gap-8 lg:flex-row lg:items-end"><div><p className="text-xs font-extrabold uppercase tracking-[0.2em] text-ink/60">For groups, schools & teams</p><h2 className="mt-3 max-w-2xl font-display text-4xl font-black sm:text-5xl"><RevealLines>Take the whole team<br />somewhere different.</RevealLines></h2></div><a href="/groups-corporate" className="inline-flex w-fit items-center rounded-full bg-ink px-6 py-4 text-sm font-extrabold uppercase tracking-[0.1em] text-white">Start an enquiry <ArrowRight className="ml-2 size-4" /></a></div></section>
 

@@ -57,6 +57,12 @@ export const endpoints = {
     qualificationLevels: () => '/academy/qualification-levels',
     waterEnvironments: () => '/academy/water-environments',
   },
+  /** Published membership plans with their prices (managed in Admin → Membership). */
+  membership: {
+    catalogue: () => '/membership',
+    card: (code: string) => `/membership/card/${encodeURIComponent(code)}`,
+    verify: (code: string) => `/membership/verify/${encodeURIComponent(code)}`,
+  },
   /** Published gallery photos for the Gallery & Reviews page (managed in Admin → Gallery). */
   gallery: {
     list: () => '/gallery',

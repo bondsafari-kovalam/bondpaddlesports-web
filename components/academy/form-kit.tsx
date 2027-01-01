@@ -72,8 +72,8 @@ export function SelectField({ label, error, hint, optional, options, ...props }:
 }
 
 /** SelectField with the site's own option list (components/ui/select-menu.tsx) instead of the browser's. */
-export function ChoiceField({ label, name, options, error, optional }: { label: string; name: string; options: string[]; error?: string; optional?: boolean }) {
-  const [value, setValue] = useState('')
+export function ChoiceField({ label, name, options, error, optional, initial = '' }: { label: string; name: string; options: string[]; error?: string; optional?: boolean; initial?: string }) {
+  const [value, setValue] = useState(initial)
   return <SelectMenu variant="field" label={label} name={name} value={value} onChange={setValue} error={error} optional={optional} options={[{ value: '', label: 'Select…' }, ...options.map((option) => ({ value: option, label: option }))]} />
 }
 
@@ -141,6 +141,14 @@ export function ServiceForm({ validate, submit, children, submitLabel, savedMess
     if (attempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [attempt])
 
+  // The short message replaces a long form, which can leave it above the screen: bring it into view.
+  const savedRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (state !== 'saved') return
+    savedRef.current?.focus({ preventScroll: true })
+    savedRef.current?.scrollIntoView({ block: 'center' })
+  }, [state])
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (inFlight.current) return
@@ -165,7 +173,7 @@ export function ServiceForm({ validate, submit, children, submitLabel, savedMess
     }
   }
 
-  if (state === 'saved') return <p role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success"><CheckCircle2 className="size-5 shrink-0" aria-hidden />{savedMessage} Reference: {reference}</p>
+  if (state === 'saved') return <p ref={savedRef} tabIndex={-1} role="status" className="flex gap-3 rounded-2xl bg-success-soft p-5 text-sm text-success outline-none"><CheckCircle2 className="size-5 shrink-0" aria-hidden />{savedMessage} Reference: {reference}</p>
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate aria-busy={state === 'sending'} className="space-y-4">

@@ -42,10 +42,31 @@ export const LEARNER_ROUTES: LearnerRoute[] = [
   { method: 'DELETE', pattern: r('documents/:id'), auth: 'required' },
 ]
 
+/** Joining a membership (app/api/membership/[...path]). The webhook is absent here too; the card and QR pages load on the server. */
+export const MEMBERSHIP_ROUTES: LearnerRoute[] = [
+  { method: 'POST', pattern: r('account/register'), auth: 'none', session: 'start' },
+  { method: 'POST', pattern: r('account/login'), auth: 'none', session: 'start' },
+  { method: 'POST', pattern: r('account/logout'), auth: 'required', session: 'end' },
+  { method: 'GET', pattern: r('account'), auth: 'required' },
+  { method: 'POST', pattern: r('account/forgot-password'), auth: 'none' },
+  { method: 'POST', pattern: r('account/reset-password'), auth: 'none' },
+  { method: 'POST', pattern: r('account/verify-email'), auth: 'none' },
+  { method: 'POST', pattern: r('account/resend-verification'), auth: 'required' },
+  { method: 'GET', pattern: r('purchase/current'), auth: 'required' },
+  { method: 'POST', pattern: r('purchase'), auth: 'required' },
+  { method: 'POST', pattern: r('purchase/:id/order'), auth: 'required' },
+  { method: 'POST', pattern: r('purchase/:id/verify'), auth: 'required' },
+]
+
+const match = (routes: LearnerRoute[], method: string, path: string) => routes.find((route) => route.method === method && route.pattern.test(path))
+
 /** The allowed route for a request, or undefined. `path` is relative to /academy, without a leading slash. */
 export function matchLearnerRoute(method: string, path: string): LearnerRoute | undefined {
-  return LEARNER_ROUTES.find((route) => route.method === method && route.pattern.test(path))
+  return match(LEARNER_ROUTES, method, path)
 }
+
+/** The same for /membership. */
+export const matchMembershipRoute = (method: string, path: string) => match(MEMBERSHIP_ROUTES, method, path)
 
 /**
  * Same-origin check for state-changing requests: the browser's Origin must be this site. Blocks other sites from
