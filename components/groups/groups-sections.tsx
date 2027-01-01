@@ -1,12 +1,13 @@
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ArrowRight, Briefcase, CalendarCheck, ChevronDown, ClipboardList, Compass, Handshake, Heart, Leaf, Mail, MessageCircle, Phone, School, ShieldCheck, Sparkles, Users, UsersRound, Waves, type LucideIcon } from 'lucide-react'
 import { ActivityVisual } from '@/components/activities/activity-card'
 import { EnquiryButton, ENQUIRY_ID, GroupEnquiryForm } from '@/components/groups/group-enquiry'
 import { Eyebrow, LocationStatusBadge, focusRing } from '@/components/locations/primitives'
-import { Ripples } from '@/components/membership/membership-sections'
+import { Ripples } from '@/components/membership/ripples'
 import { activityHref } from '@/lib/activities'
 import { BOND_PHOTOS } from '@/lib/gallery'
-import { GROUP_ACTIVITIES, GROUP_LOCATIONS, activityOptionsFor, type EnquiryType } from '@/lib/groups'
+import { toGroupFormOptions, type EnquiryType, type GroupCatalogue } from '@/lib/groups'
 import { locationHref } from '@/lib/locations'
 import { CONTACT, ROUTES } from '@/lib/site'
 import { ParallaxImage, Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
@@ -160,7 +161,7 @@ export function SchoolsSection() {
           ))}
         </RevealGroup>
         <div className="mt-12 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <p className="max-w-2xl text-sm leading-6 text-white/65">Age requirements, parent or guardian consent, supervision arrangements and activity-specific safety requirements are confirmed with the school before booking. For a structured programme, see the <a href="/academy/schools" className="font-bold text-teal-pale underline-offset-2 hover:underline">Academy schools programme</a>.</p>
+          <p className="max-w-2xl text-sm leading-6 text-white/65">Age requirements, parent or guardian consent, supervision arrangements and activity-specific safety requirements are confirmed with the school before booking. For a structured programme, see the <Link href="/activities#schools" className="font-bold text-teal-pale underline-offset-2 hover:underline">schools &amp; colleges section</Link>.</p>
           <EnquiryButton preset={{ type: 'School or College' }} className={gold}>Plan a school or college visit <ArrowRight className="ml-2 size-4" aria-hidden /></EnquiryButton>
         </div>
       </div>
@@ -168,7 +169,11 @@ export function SchoolsSection() {
   )
 }
 
-export function GroupActivities() {
+/** Cards shown here; the rest are on /activities, and the form lists them all. */
+const ACTIVITY_CARDS = 6
+
+export function GroupActivities({ catalogue: { activities } }: { catalogue: GroupCatalogue }) {
+  if (!activities.length) return null
   return (
     <section id="activities" className="mx-auto max-w-7xl scroll-mt-16 px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="activities-title">
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
@@ -178,7 +183,7 @@ export function GroupActivities() {
         </div>
         <p className="max-w-md text-sm leading-6 text-slate">Availability, session format, age requirements and group suitability depend on the location and are confirmed by the team.</p>
       </div>
-      <RevealGroup className="mt-14 grid gap-x-8 gap-y-14 md:grid-cols-3">{GROUP_ACTIVITIES.map((activity) => (
+      <RevealGroup className="mt-14 grid gap-x-8 gap-y-14 md:grid-cols-3">{activities.slice(0, ACTIVITY_CARDS).map((activity) => (
           <article key={activity.slug} className="group flex flex-col">
             <a href={activityHref(activity)} tabIndex={-1} aria-hidden className="block overflow-hidden rounded-3xl"><ActivityVisual activity={activity} className="aspect-[4/5]" /></a>
             <h3 className="mt-6 font-display text-2xl font-bold tracking-tight">{activity.name}</h3>
@@ -190,11 +195,13 @@ export function GroupActivities() {
           </article>
         ))}
       </RevealGroup>
+      {activities.length > ACTIVITY_CARDS && <a href={ROUTES.activities} className={`${textLink} mt-12 ${focusRing}`}>All {activities.length} activities <ArrowRight className="size-4" aria-hidden /></a>}
     </section>
   )
 }
 
-export function GroupLocations() {
+export function GroupLocations({ catalogue: { locations } }: { catalogue: GroupCatalogue }) {
+  if (!locations.length) return null
   return (
     <section id="locations" className="scroll-mt-16 border-t border-line px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="locations-title">
       <div className="mx-auto max-w-7xl">
@@ -205,9 +212,8 @@ export function GroupLocations() {
           </div>
           <a href={ROUTES.locations} className={`${textLink} ${focusRing}`}>All locations <ArrowRight className="size-4" aria-hidden /></a>
         </div>
-        <RevealGroup as="ul">{GROUP_LOCATIONS.map((location) => {
+        <RevealGroup as="ul">{locations.map((location) => {
             const operating = location.status === 'operating'
-            const confirmed = location.activities.length > 0
             return (
               <li key={location.slug} className="group grid gap-5 border-b border-line py-7 transition-colors hover:bg-paper-bright md:grid-cols-[8rem_minmax(0,1fr)_auto] md:items-center md:gap-8 md:px-4">
                 <div className="relative hidden aspect-[4/3] overflow-hidden rounded-2xl md:block">
@@ -216,7 +222,7 @@ export function GroupLocations() {
                 <div>
                   <div className="flex flex-wrap items-center gap-3"><h3 className="font-display text-2xl font-bold tracking-tight">{location.name}</h3><LocationStatusBadge status={location.status} /></div>
                   <p className="mt-1 text-xs text-slate">{[location.context, ...location.waterTypes].join(' · ')}</p>
-                  <p className="mt-2 text-sm text-slate-strong">{confirmed ? `Group activities: ${activityOptionsFor(location.slug).join(', ')}` : 'Group activities confirmed by the team.'}{!operating && <span className="ml-2 font-semibold text-sand-ink">Not yet open for bookings.</span>}</p>
+                  <p className="mt-2 text-sm text-slate-strong">{location.activityNames.length ? `Group activities: ${location.activityNames.join(', ')}` : 'Group activities confirmed by the team.'}{!operating && <span className="ml-2 font-semibold text-sand-ink">Not yet open for bookings.</span>}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-4">
                   <EnquiryButton preset={{ location: location.slug }} className={`${dark} min-h-11 px-5`}>{operating ? 'Enquire' : 'Enquire for opening'}</EnquiryButton>
@@ -256,7 +262,7 @@ export function HowItWorks() {
   )
 }
 
-export function EnquirySection() {
+export function EnquirySection({ catalogue }: { catalogue: GroupCatalogue }) {
   const channels = [
     CONTACT.phone && { icon: Phone, label: 'Call the team', href: `tel:${CONTACT.phone.replace(/\s/g, '')}`, value: CONTACT.phone },
     CONTACT.email && { icon: Mail, label: 'Email the team', href: `mailto:${CONTACT.email}`, value: CONTACT.email },
@@ -283,23 +289,23 @@ export function EnquirySection() {
           </div>
         </div>
         <div className="rounded-3xl border border-line bg-white p-6 sm:p-10">
-          <GroupEnquiryForm />
+          <GroupEnquiryForm options={toGroupFormOptions(catalogue)} />
         </div>
       </div>
     </section>
   )
 }
 
-const operatingNames = GROUP_LOCATIONS.filter((l) => l.status === 'operating').map((l) => l.name).join(' and ')
-const plannedNames = GROUP_LOCATIONS.filter((l) => l.status !== 'operating').map((l) => l.name).join(' and ')
+const listNames = (names: string[]) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names)
+const isAre = (names: string[]) => (names.length === 1 ? 'is' : 'are')
 const confirm = 'The team will confirm this with you during your enquiry.'
 
-const faqs: { q: string; a: ReactNode }[] = [
+const faqsFor = (activities: string[], operating: string[], planned: string[]): { q: string; a: ReactNode }[] => [
   { q: 'Can we book a session for a large group?', a: `Yes, send us an enquiry with your estimated group size. Capacity depends on the location, activity, conditions and guide availability. ${confirm}` },
   { q: 'Can Bond Safari help plan a corporate team-building experience?', a: 'Yes. Tell us about your team and what you’d like from the day, and the team will discuss suitable guided paddling options with you.' },
-  { q: 'Do you offer school and college group sessions?', a: <>Yes, we welcome enquiries from schools and colleges. Age requirements, consent, supervision and safety requirements are confirmed before booking. See also the <a href="/academy/schools" className="font-bold text-teal">Academy schools programme</a>.</> },
-  { q: 'Which locations are available for group bookings?', a: <>{operatingNames} are operating now. {plannedNames} {plannedNames.includes(' and ') ? 'are' : 'is'} planned and not yet open for bookings. <a href={ROUTES.locations} className="font-bold text-teal">See all locations</a>.</> },
-  { q: 'Which paddling activities can groups choose from?', a: `Groups can ask about ${GROUP_ACTIVITIES.map((a) => a.name.toLowerCase()).join(', ')}. What runs at each location depends on conditions and availability; ${confirm.toLowerCase()}` },
+  { q: 'Do you offer school and college group sessions?', a: <>Yes, we welcome enquiries from schools and colleges. Age requirements, consent, supervision and safety requirements are confirmed before booking. See also the <Link href="/activities#schools" className="font-bold text-teal">schools &amp; colleges section</Link>.</> },
+  { q: 'Which locations are available for group bookings?', a: <>{operating.length > 0 && `${listNames(operating)} ${isAre(operating)} operating now. `}{planned.length > 0 && `${listNames(planned)} ${isAre(planned)} planned and not yet open for bookings. `}<a href={ROUTES.locations} className="font-bold text-teal">See all locations</a>.</> },
+  { q: 'Which paddling activities can groups choose from?', a: `${activities.length ? `Groups can ask about ${listNames(activities)}. ` : ''}What runs at each location depends on conditions and availability; ${confirm.toLowerCase()}` },
   { q: 'Do participants need swimming experience?', a: `Swimming requirements depend on the activity and location. ${confirm}` },
   { q: 'What age groups can participate?', a: `Age requirements depend on the activity. ${confirm}` },
   { q: 'Can we request a private group session?', a: 'Yes, you can request one. Choose “Private Group” in the enquiry form with your preferred date, location and activity, and the team will discuss what’s possible.' },
@@ -309,7 +315,9 @@ const faqs: { q: string; a: ReactNode }[] = [
   { q: 'How far in advance should we submit an enquiry?', a: 'The earlier the better, so the team can plan around your preferred date. Lead times depend on group size and the location.' },
 ]
 
-export function GroupFAQ() {
+export function GroupFAQ({ catalogue: { activities, locations } }: { catalogue: GroupCatalogue }) {
+  const names = (operating: boolean) => locations.filter((l) => (l.status === 'operating') === operating).map((l) => l.name)
+  const faqs = faqsFor(activities.map((a) => a.name), names(true), names(false))
   return (
     <section id="faq" className="scroll-mt-16 border-t border-line px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="faq-title">
       <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1fr_1.6fr]">

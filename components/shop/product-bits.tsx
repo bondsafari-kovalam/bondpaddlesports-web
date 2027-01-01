@@ -20,6 +20,7 @@ import {
   type Variant,
 } from '@/lib/shop'
 import { SmartImage } from '@/components/site/smart-image'
+import Link from 'next/link'
 
 const CATEGORY_IMAGES: Record<ShopCategoryId, { src: string; alt: string }> = {
   apparel: {
@@ -166,7 +167,7 @@ export function StarterKitCard({ product }: { product: Product }) {
         </dl>
         <div className="mt-5 flex flex-wrap gap-3">
           <a href={productHref(product)} className={`inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white transition hover:bg-teal-strong ${focusRing}`}>View kit</a>
-          <a href="/academy/courses" className={`inline-flex min-h-11 items-center rounded-full border border-ink/20 px-5 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Add during enrolment</a>
+          <Link href="/academy/courses" className={`inline-flex min-h-11 items-center rounded-full border border-ink/20 px-5 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Add during enrolment</Link>
         </div>
       </div>
     </article>

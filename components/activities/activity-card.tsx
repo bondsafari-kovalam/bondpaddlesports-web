@@ -1,4 +1,4 @@
-import { ArrowRight, Compass, Droplets, Mountain, Route, Sunrise, Sunset, UsersRound, Waves, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Clock, Compass, Droplets, Gauge, MapPin, Mountain, Route, Sunrise, Sunset, UsersRound, Waves, type LucideIcon } from 'lucide-react'
 import { IllustrativeLabel, focusRing } from '@/components/locations/primitives'
 import { AmbientVideo } from '@/components/motion/ambient-video'
 import {
@@ -30,6 +30,7 @@ const statusStyles: Record<ActivityStatus, string> = {
   available: 'bg-success-soft text-success',
   'opening-soon': 'bg-sand-soft text-sand-ink',
   'coming-soon': 'bg-white/90 text-slate ring-1 ring-line',
+  'temporarily-unavailable': 'bg-white/90 text-sand-ink ring-1 ring-sand/60',
   'no-sessions': 'bg-white/90 text-slate-strong ring-1 ring-line',
 }
 
@@ -61,13 +62,6 @@ export function ActivityVisual({ activity, className = '', showLabel = true, pri
   )
 }
 
-function locationSummary(activity: Activity) {
-  const resolved = offeringsFor(activity)
-  if (resolved.length === 0) return 'Locations to be confirmed'
-  const names = resolved.map((offering) => offering.location.name).join(', ')
-  return resolved.every((offering) => offering.source === 'demo') ? `${names} (preview)` : names
-}
-
 /** Large, equal-weight card for the three core paddling activities. */
 export function ActivityCategoryCard({ activity }: { activity: Activity }) {
   const href = activityHref(activity)
@@ -85,36 +79,48 @@ export function ActivityCategoryCard({ activity }: { activity: Activity }) {
   )
 }
 
+/** Photo card used in the /activities list and under "More ways onto the water". Shows only what the admin has set. */
 export function ActivityCard({ activity }: { activity: Activity }) {
   const href = activityHref(activity)
-  const status = activityStatus(activity)
+  const offerings = offeringsFor(activity)
   const water = waterTypesFor(activity)
   const price = startingPriceFor(activity)
   const facts = [
-    ['Locations', locationSummary(activity)],
-    water.length > 0 && ['Water', water.join(', ')],
-    activity.skillLevel && ['Level', activity.skillLevel],
-    activity.durationMinutes && ['Duration', formatDuration(activity.durationMinutes)],
-  ].filter(Boolean) as [string, string][]
+    activity.durationMinutes && [Clock, formatDuration(activity.durationMinutes)],
+    activity.skillLevel && [Gauge, activity.skillLevel],
+    activity.groupSize && [UsersRound, activity.groupSize],
+  ].filter(Boolean) as [LucideIcon, string][]
 
   return (
-    <article className="group flex flex-col">
-      <a href={href} tabIndex={-1} aria-hidden className="relative block overflow-hidden rounded-3xl">
-        <ActivityVisual activity={activity} className="aspect-[16/11]" showLabel={false} />
-        <ActivityStatusBadge status={status} className="absolute left-4 top-4" />
-      </a>
-      <div className="flex flex-1 flex-col pt-5">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-strong">{activity.category}</p>
-        <h3 className="mt-2 font-display text-2xl font-bold tracking-tight"><a href={href} className={`rounded transition hover:text-teal ${focusRing}`}>{activity.name}</a></h3>
-        <p className="mt-2 text-sm leading-6 text-slate-strong">{activity.summary}</p>
-        <dl className="mb-6 mt-5 divide-y divide-line border-y border-line text-xs">
-          {facts.map(([label, value]) => <div key={label} className="flex gap-3 py-2"><dt className="w-20 shrink-0 text-slate">{label}</dt><dd className="font-medium text-ink">{value}</dd></div>)}
-        </dl>
-        <div className="mt-auto flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-ink">{price ? `From ${formatPrice(price)}` : <span className="text-xs font-medium text-slate">Price to be confirmed</span>}</span>
-          <a href={href} className={`inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink transition hover:text-teal ${focusRing}`} aria-label={`View details for ${activity.name}`}>View details <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></a>
+    <article className="group relative flex flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-ink/5 transition hover:shadow-[0_24px_60px_color-mix(in_srgb,var(--color-ink)_14%,transparent)]">
+      <div className="relative h-60 overflow-hidden bg-ink">
+        <ActivityVisual activity={activity} className="size-full" showLabel={false} />
+        <div className="absolute inset-0 bg-[linear-gradient(0deg,color-mix(in_srgb,var(--color-ink)_92%,transparent)_0%,color-mix(in_srgb,var(--color-ink)_45%,transparent)_32%,transparent_62%)]" aria-hidden />
+        {offerings.length > 0 && <ActivityStatusBadge status={activityStatus(activity)} className="absolute right-4 top-4" />}
+        <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+          <h3 className="font-display text-xl font-bold leading-tight tracking-tight">{activity.name}</h3>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-white/85">
+            {offerings.length > 0 && <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-teal-pale" aria-hidden />{offerings.length > 2 ? `${offerings.length} locations` : offerings.map((offering) => offering.location.name).join(', ')}</span>}
+            {water.length > 0 && <span className="inline-flex items-center gap-1.5"><Waves className="size-3.5 text-teal-pale" aria-hidden />{water.join(', ')}</span>}
+          </p>
         </div>
       </div>
+      <div className="flex flex-1 flex-col p-5">
+        <p className="line-clamp-2 text-sm leading-6 text-slate-strong">{activity.summary}</p>
+        {facts.length > 0 && (
+          <ul className="mt-3.5 flex flex-wrap gap-1.5" aria-label="Key facts">
+            {facts.map(([Icon, value]) => <li key={value} className="inline-flex items-center gap-1.5 rounded-full bg-mist px-2.5 py-1 text-xs font-semibold text-ink"><Icon className="size-3.5 text-teal" aria-hidden />{value}</li>)}
+          </ul>
+        )}
+        <div className="mt-auto pt-5">
+          <div className="flex items-center justify-between gap-3 border-t border-mist pt-4">
+            {price ? <p className="text-xs text-slate">From <span className="font-display text-xl font-bold text-ink">{formatPrice(price)}</span> / person</p> : <span className="text-sm font-semibold text-slate">{activity.priceLabel ?? 'Price on request'}</span>}
+            <span className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-bold text-ink transition group-hover:text-teal" aria-hidden>View details <ArrowRight className="size-4 transition group-hover:translate-x-1" /></span>
+          </div>
+        </div>
+      </div>
+      {/* Covers the whole card, so a click anywhere opens the activity. */}
+      <a href={href} aria-label={activity.name} className="absolute inset-0 z-[1] rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-teal" />
     </article>
   )
 }

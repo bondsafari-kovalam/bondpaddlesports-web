@@ -7,6 +7,7 @@ import { ShopShell } from '@/components/shop/shop-sections'
 import { categoryHref, getCategory, getProduct, productHref, products, type Product } from '@/lib/shop'
 import { SITE_URL } from '@/lib/site'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
+import Link from 'next/link'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -59,7 +60,7 @@ export default async function ProductPage({ params }: Props) {
       <div className="bg-ink pb-6 pt-28 lg:pt-32" />
       <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-14">
         <nav aria-label="Breadcrumb" className="text-xs font-semibold text-slate">
-          <a href="/" className="hover:text-teal">Home</a> › <a href="/shop" className="hover:text-teal">Shop</a> › <a href={categoryHref(category.id)} className="hover:text-teal">{category.name}</a> › <span aria-current="page" className="text-ink">{item.name}</span>
+          <Link href="/" className="hover:text-teal">Home</Link> › <Link href="/shop" className="hover:text-teal">Shop</Link> › <a href={categoryHref(category.id)} className="hover:text-teal">{category.name}</a> › <span aria-current="page" className="text-ink">{item.name}</span>
         </nav>
         <div className="mt-6 grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
           <ProductGallery product={item} />

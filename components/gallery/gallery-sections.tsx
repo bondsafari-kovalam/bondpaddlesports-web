@@ -1,6 +1,8 @@
 import { ArrowRight, Camera, ExternalLink, GraduationCap, Heart, MessageSquareQuote, ShieldCheck, Star, Users, Waves, type LucideIcon } from 'lucide-react'
 import { FeedbackForm } from '@/components/gallery/feedback-form'
-import { Gallery } from '@/components/gallery/gallery'
+import { Suspense } from 'react'
+import { Gallery, GallerySkeleton, GalleryUnavailable } from '@/components/gallery/gallery'
+import { getGalleryPhotos } from '@/services/gallery.service'
 import { LocationTile } from '@/components/locations/location-card'
 import { Eyebrow, IllustrativeLabel, focusRing } from '@/components/locations/primitives'
 import { REVIEWS, REVIEW_SOURCE } from '@/lib/gallery'
@@ -54,6 +56,12 @@ export function GalleryNav() {
   )
 }
 
+/** Fetches the published photos on the server; streamed in behind GallerySkeleton (see GallerySection). */
+async function GalleryPhotos() {
+  const result = await getGalleryPhotos()
+  return result.ok ? <Gallery items={result.items} /> : <GalleryUnavailable />
+}
+
 export function GallerySection() {
   return (
     <section id="gallery" className="mx-auto max-w-7xl scroll-mt-16 px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="gallery-title">
@@ -64,7 +72,11 @@ export function GallerySection() {
         </div>
         <p className="max-w-md text-sm leading-6 text-slate">A closer look at paddling, places, and life on Kerala’s waterways. Tap any photo to view it full screen.</p>
       </div>
-      <div className="mt-12"><Gallery /></div>
+      <div className="mt-12">
+        <Suspense fallback={<GallerySkeleton />}>
+          <GalleryPhotos />
+        </Suspense>
+      </div>
     </section>
   )
 }

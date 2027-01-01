@@ -2,7 +2,7 @@ import { ArrowRight, Compass, GraduationCap, LifeBuoy, Medal, School, Sparkles, 
 import { NotifyMeButton } from '@/components/locations/notify-me'
 import { focusRing } from '@/components/locations/primitives'
 import { cn } from '@/lib/utils'
-import { COURSE_STATUS_LABELS, categoryName, courseHref, formatRupees, type Course, type CourseStatus, type QualificationLevel } from '@/lib/academy'
+import { CAMPUSES, CAREERS_PATH, categoryName, courseHref, courseStatusLabel, formatRupees, isCareerProgramme, type Course, type CourseStatus, type QualificationLevel } from '@/lib/academy'
 import { SmartImage } from '@/components/site/smart-image'
 import { BOND_PHOTOS } from '@/lib/gallery'
 
@@ -11,14 +11,18 @@ type BondPhoto = (typeof BOND_PHOTOS)[keyof typeof BOND_PHOTOS]
 const statusStyles: Record<CourseStatus, string> = {
   'enrolment-open': 'bg-success-soft text-success',
   'dates-coming-soon': 'bg-sand-soft text-sand-ink',
-  'launching-2027': 'bg-mist text-teal-strong',
+  'launching-soon': 'bg-mist text-teal-strong',
   'fully-booked': 'bg-danger-soft text-danger',
   enquiry: 'bg-white text-slate-strong ring-1 ring-line',
 }
 
-export function CourseStatusBadge({ status, className = '' }: { status: CourseStatus; className?: string }) {
-  return <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider ${statusStyles[status]} ${className}`}>{COURSE_STATUS_LABELS[status]}</span>
+/** `note`: the course's availability note; a launching course shows it (e.g. "Launching 2027") instead of the generic label. */
+export function CourseStatusBadge({ status, note, className = '' }: { status: CourseStatus; note?: string; className?: string }) {
+  return <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider ${statusStyles[status]} ${className}`}>{courseStatusLabel({ status, availabilityNote: note })}</span>
 }
+
+/** The category shown on a course: the admin panel's name, else the built-in one. */
+export const courseCategoryName = (course: Course) => course.categoryLabel ?? categoryName(course.category)
 
 export const LEVEL_ICONS: Record<QualificationLevel, LucideIcon> = {
   'Personal award': Compass,
@@ -30,7 +34,7 @@ export const LEVEL_ICONS: Record<QualificationLevel, LucideIcon> = {
   Programme: School,
 }
 
-const categoryVisuals: Record<Course['category'], { src: string; alt: string }> = {
+const categoryVisuals: Record<'start-paddling' | 'become-an-instructor' | 'lead-and-coach' | 'programmes', { src: string; alt: string }> = {
   'start-paddling': {
     src: 'https://images.unsplash.com/photo-1647036003499-94eebb3388c7?auto=format&fit=crop&w=1400&q=85',
     alt: 'Illustrative canoe paddle on a lake at sunrise',
@@ -70,10 +74,33 @@ const coursePhotos: Partial<Record<string, BondPhoto>> = {
   'pathway-bundles': BOND_PHOTOS.touringKayaksAtTheWatersEdge,
 }
 
-/** Bond photo where one fits the course, otherwise a category illustration. */
-export function CourseVisual({ course, className = '' }: { course: Course; className?: string }) {
+/** Campus names for a course, e.g. "Kovalam, Muziris–Kochi". */
+const campusList = (course: Course) => course.campuses?.map((id) => CAMPUSES.find((campus) => campus.id === id)?.name ?? id).join(', ')
+
+/**
+ * The picture for a course: the cover uploaded in the admin panel; else a Bond photo where one fits the course; else a
+ * category illustration (`illustrative`).
+ */
+export function courseImage(course: Course): { src: string; alt: string; illustrative: boolean } {
+  if (course.cover) return { ...course.cover, illustrative: false }
   const photo = coursePhotos[course.slug]
-  const visual = photo ?? categoryVisuals[course.category]
+  // A category added in the admin panel has no illustration yet: use the general programmes one.
+  const visual = photo ?? categoryVisuals[course.category as keyof typeof categoryVisuals] ?? categoryVisuals.programmes
+  return { src: visual.src, alt: visual.alt, illustrative: !photo }
+}
+
+/** The cover uploaded in the admin panel; else a Bond photo where one fits the course; else a category illustration. */
+export function CourseVisual({ course, className = '' }: { course: Course; className?: string }) {
+  if (course.cover) {
+    return (
+      <div className={`group relative overflow-hidden bg-ink ${className}`} role="img" aria-label={course.cover.alt}>
+        <SmartImage src={course.cover.src} alt="" fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
+      </div>
+    )
+  }
+  const photo = coursePhotos[course.slug]
+  // A category added in the admin panel has no illustration yet: use the general programmes one.
+  const visual = photo ?? categoryVisuals[course.category as keyof typeof categoryVisuals] ?? categoryVisuals.programmes
   return (
     <div className={`group relative overflow-hidden bg-ink ${className}`} role="img" aria-label={visual.alt}>
       <SmartImage src={visual.src} alt="" fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
@@ -87,17 +114,20 @@ export function CoursePrice({ course, className = '' }: { course: Course; classN
   return <span className={cn('font-bold text-teal-strong', className)}>{formatRupees(course.price)}</span>
 }
 
+/** Where "Enquire" goes; the Careers page opens at its form with this programme chosen. */
+const enquiryLink = (course: Course) => (isCareerProgramme(course) ? `${CAREERS_PATH}?programme=${course.slug}#interest` : course.enquiryHref ?? '/academy#contact')
+
 /** Primary course action, driven only by the course's real status. */
-export function CourseAction({ course, compact = false, onDark = false }: { course: Course; compact?: boolean; onDark?: boolean }) {
+export function CourseAction({ course, compact = false, onDark = false, primary = false }: { course: Course; compact?: boolean; onDark?: boolean; primary?: boolean }) {
   const size = compact ? 'min-h-11 px-4 text-xs' : 'min-h-12 px-6 text-sm'
   if (course.status === 'enrolment-open') {
     return <a href={`/academy/enrolment/${course.slug}`} className={`inline-flex items-center rounded-full bg-sand font-semibold text-ink transition hover:bg-ink hover:text-white ${size} ${focusRing}`}>Enrol now</a>
   }
   if (course.status === 'enquiry' || course.enquiryHref) {
-    if (onDark) return <a href={course.enquiryHref ?? '/academy#contact'} className={`inline-flex items-center rounded-full bg-sand font-semibold text-ink transition hover:bg-white ${size} ${focusRing}`}>Enquire</a>
-    return <a href={course.enquiryHref ?? '/academy#contact'} className={`inline-flex items-center rounded-full border border-ink/20 font-semibold text-ink transition hover:bg-ink hover:text-white ${size} ${focusRing}`}>Enquire</a>
+    if (onDark) return <a href={enquiryLink(course)} className={`inline-flex items-center rounded-full bg-sand font-semibold text-ink transition hover:bg-white ${size} ${focusRing}`}>Enquire</a>
+    return <a href={enquiryLink(course)} className={`inline-flex items-center rounded-full border border-ink/20 font-semibold text-ink transition hover:bg-ink hover:text-white ${size} ${focusRing}`}>Enquire</a>
   }
-  return <NotifyMeButton name={course.name} slug={`course-${course.slug}`} event="opens for enrolment" title="Register interest" label="Register interest" variant={onDark ? 'solid' : 'outline'} className={compact ? 'min-h-11' : 'min-h-12 px-6'} />
+  return <NotifyMeButton name={course.name} slug={`course-${course.slug}`} event="opens for enrolment" title="Register interest" label="Register interest" variant={onDark ? 'solid' : primary ? 'ink' : 'outline'} className={compact ? 'min-h-11' : 'min-h-12 px-6'} />
 }
 
 export function CourseCard({ course }: { course: Course }) {
@@ -106,14 +136,14 @@ export function CourseCard({ course }: { course: Course }) {
     <article className="group flex flex-col">
       <a href={href} tabIndex={-1} aria-hidden className="relative block overflow-hidden rounded-3xl">
         <CourseVisual course={course} className="aspect-[16/11]" />
-        <CourseStatusBadge status={course.status} className="absolute left-4 top-4" />
+        <CourseStatusBadge status={course.status} note={course.availabilityNote} className="absolute left-4 top-4" />
       </a>
       <div className="flex flex-1 flex-col pt-5">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-strong">{categoryName(course.category)} · {course.level}</p>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-strong">{courseCategoryName(course)} · {course.level}</p>
         <h3 className="mt-2 font-display text-2xl font-bold tracking-tight"><a href={href} className={`rounded transition hover:text-teal ${focusRing}`}>{course.name}</a></h3>
         <p className="mt-2 text-sm leading-6 text-slate-strong">{course.summary}</p>
-        {(course.duration || course.campuses?.length) && (
-          <p className="mt-3 text-xs text-slate">{[course.duration, course.campuses?.join(', ')].filter(Boolean).join(' · ')}</p>
+        {(course.duration || !!course.campuses?.length) && (
+          <p className="mt-3 text-xs text-slate">{[course.duration, campusList(course)].filter(Boolean).join(' · ')}</p>
         )}
         <div className="mt-auto pt-6">
           <div className="flex items-baseline justify-between gap-3 border-t border-line pt-4">

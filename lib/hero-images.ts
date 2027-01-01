@@ -19,7 +19,6 @@ export const HERO_IMAGES = {
   academyCareers: bond('carrying-a-sup-to-the-water'), // A paddler carrying a board along the boardwalk to the sea
   academyCertificate: bond('red-kayak-bow-on-open-water'), // Red kayak bow on open water
   academyPathway: bond('sup-among-the-lily-pads'), // A paddleboarder on a quiet channel through lily pads, from above
-  academySchools: bond('two-touring-kayaks-from-above'), // Two touring kayaks ready on the sand, from above
   contact: bond('sharing-a-tandem-kayak'), // Two guests in life jackets paddling a tandem kayak
   gallery: bond('tandem-kayak-by-the-bridge'), // Guests kayaking on the backwater with the bridge behind
   groups: bond('setting-off-from-the-jetty'), // A group in kayaks setting off from the jetty steps

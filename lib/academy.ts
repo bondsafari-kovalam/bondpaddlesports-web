@@ -1,14 +1,19 @@
 /**
  * Bond Safari Academy catalogue: courses, categories, pathway, water environments, campuses.
  *
- * Source: the client brief (course names, 2027 source prices, campus plan, partner wording, deposit
- * rule). The Paddle UK Qualification Pathway document has not been supplied yet, so qualification
+ * Categories, courses and course dates come from the admin panel (GET /academy/*, see services/academy.service.ts).
+ * The built-in `COURSE_CATEGORIES` and `courses` below are the fallback the pages show when the API is unreachable,
+ * and the source of extras the API doesn't have yet (the photo map in course-card.tsx keys off the same slugs).
+ *
+ * Source of the built-in data: the client brief (course names, 2027 source prices, campus plan, partner wording,
+ * deposit rule). The Paddle UK Qualification Pathway document has not been supplied yet, so qualification
  * scope, entry requirements, prerequisites and water-environment definitions are left undefined;
  * the UI shows them as "pending confirmation" rather than inventing them.
  */
 
-export type CourseCategoryId = 'start-paddling' | 'become-an-instructor' | 'lead-and-coach' | 'programmes'
-export type CourseStatus = 'enrolment-open' | 'dates-coming-soon' | 'launching-2027' | 'fully-booked' | 'enquiry'
+/** The four launch categories, plus any category added later in the admin panel. */
+export type CourseCategoryId = 'start-paddling' | 'become-an-instructor' | 'lead-and-coach' | 'programmes' | (string & {})
+export type CourseStatus = 'enrolment-open' | 'dates-coming-soon' | 'launching-soon' | 'fully-booked' | 'enquiry'
 export type QualificationLevel = 'Personal award' | 'Safety' | 'Preparation' | 'Instructor' | 'Leader' | 'Coach' | 'Programme'
 export type Discipline = 'SUP' | 'Canoe' | 'Sea kayak' | 'White water' | 'Multi-discipline'
 export type WaterEnvironmentId = 'very-sheltered' | 'sheltered' | 'moderate' | 'advanced'
@@ -18,9 +23,17 @@ export type Faq = { question: string; answer?: string }
 export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   'enrolment-open': 'Enrolment open',
   'dates-coming-soon': 'Dates coming soon',
-  'launching-2027': 'Launching 2027',
+  'launching-soon': 'Launching soon',
   'fully-booked': 'Fully booked',
   enquiry: 'Enquiry required',
+}
+
+/**
+ * The badge text for a course. A launching course shows the admin panel's availability note (e.g. "Launching 2027")
+ * so the year is never hardcoded here; any other status shows its standard label.
+ */
+export function courseStatusLabel(course: Pick<Course, 'status' | 'availabilityNote'>) {
+  return course.status === 'launching-soon' && course.availabilityNote ? course.availabilityNote : COURSE_STATUS_LABELS[course.status]
 }
 
 export type CourseCategory = { id: CourseCategoryId; name: string; summary: string }
@@ -36,6 +49,8 @@ export type Course = {
   slug: string
   name: string
   category: CourseCategoryId
+  /** Category display name as the API sends it; `categoryName()` covers the built-in catalogue. */
+  categoryLabel?: string
   level: QualificationLevel
   discipline?: Discipline
   summary: string
@@ -43,6 +58,8 @@ export type Course = {
   /** 2027 source price in rupees from the client brief; tax inclusion still to be confirmed. */
   price?: number
   status: CourseStatus
+  /** Short display note from the admin panel, e.g. "Launching 2027". */
+  availabilityNote?: string
   professional: boolean
   featured?: boolean
   /** Where this course's page should send people instead of the generic enrolment flow. */
@@ -58,6 +75,9 @@ export type Course = {
   entryRequirements?: string
   assessment?: string
   outcomeScope?: string
+  learningOutcomes?: string[]
+  /** Shown on the course page. */
+  placementOpportunities?: string[]
   equipment?: string[]
   inclusions?: string[]
   tutorIds?: string[]
@@ -68,9 +88,14 @@ export type Course = {
   depositAmount?: number
   groupEnrolment?: boolean
   faqs: Faq[]
+  metaTitle?: string
+  metaDescription?: string
+  /** Cover photo set in the admin panel; when absent the site uses its own picture for the course. */
+  cover?: { src: string; alt: string }
 }
 
-export const DEPOSIT_THRESHOLD = 25000
+/** Every priced course can be secured with an advance of at least this share of the price (the API's rule). */
+export const MIN_DEPOSIT_PERCENT = 20
 export const BALANCE_DUE_DAYS_BEFORE = 14
 
 const courseFaqs: Faq[] = [
@@ -82,7 +107,9 @@ const courseFaqs: Faq[] = [
 type Seed = Pick<Course, 'slug' | 'name' | 'level' | 'summary' | 'price'> & Partial<Course>
 
 function seed(category: CourseCategoryId, status: CourseStatus, professional: boolean, items: Seed[]): Course[] {
-  return items.map((item) => ({ category, status, professional, faqs: courseFaqs, ...item }))
+  // Mirrors the admin panel's note for launching courses, so the offline fallback reads the same.
+  const availabilityNote = status === 'launching-soon' ? 'Launching 2027' : undefined
+  return items.map((item) => ({ category, status, availabilityNote, professional, faqs: courseFaqs, ...item }))
 }
 
 export const courses: Course[] = [
@@ -94,24 +121,22 @@ export const courses: Course[] = [
     { slug: 'paddle-explore', name: 'Paddle Explore', level: 'Personal award', summary: 'Develop your personal paddling further.', price: 11000 },
     { slug: 'safety-and-rescue', name: 'Safety and Rescue', level: 'Safety', summary: 'Safety and rescue skills on the water.', price: 7500 },
   ]),
-  ...seed('become-an-instructor', 'launching-2027', true, [
+  ...seed('become-an-instructor', 'launching-soon', true, [
     { slug: 'sup-instructor', name: 'SUP Instructor', level: 'Instructor', discipline: 'SUP', summary: 'Instructor training for stand-up paddleboarding.', price: 42500, featured: true },
     { slug: 'paddlesport-instructor', name: 'Paddlesport Instructor', level: 'Instructor', discipline: 'Multi-discipline', summary: 'Instructor training for paddlesport.', price: 42500 },
     { slug: 'preparation-day', name: 'Preparation Day', level: 'Preparation', summary: 'A day of preparation before instructor training.', price: 6500 },
   ]),
-  ...seed('lead-and-coach', 'launching-2027', true, [
+  ...seed('lead-and-coach', 'launching-soon', true, [
     { slug: 'paddlesport-leader', name: 'Paddlesport Leader', level: 'Leader', discipline: 'Multi-discipline', summary: 'Leader training for paddlesport.', price: 49000, featured: true },
     { slug: 'open-water-canoe-leader', name: 'Open Water Canoe Leader', level: 'Leader', discipline: 'Canoe', summary: 'Leader training for open-water canoeing.', price: 54500 },
     { slug: 'sea-kayak-leader', name: 'Sea Kayak Leader', level: 'Leader', discipline: 'Sea kayak', summary: 'Leader training for sea kayaking.', price: 64500 },
     { slug: 'coach', name: 'Coach', level: 'Coach', summary: 'Coach training for paddlesport.', price: 83000 },
     { slug: 'white-water-safety', name: 'White Water Safety', level: 'Safety', discipline: 'White water', summary: 'Safety training for white water.', price: 28000 },
   ]),
-  ...seed('programmes', 'dates-coming-soon', true, [
-    { slug: 'bond-paddle-guide-programme', name: 'Bond Paddle Guide Programme', level: 'Programme', summary: 'Bond’s professional guide-training programme.', price: 136000, featured: true, enquiryHref: '/academy/careers' },
-  ]),
+  // The guide programme has no built-in entry: its fee and details are only ever shown from the admin panel.
   ...seed('programmes', 'enquiry', false, [
     { slug: 'pathway-bundles', name: 'Pathway bundles', level: 'Programme', summary: 'Combine courses along your pathway.' },
-    { slug: 'schools-paddle-year', name: 'Schools Paddle Year', level: 'Programme', summary: 'A structured paddling programme for schools and colleges.', enquiryHref: '/academy/schools', groupEnrolment: true },
+    { slug: 'schools-paddle-year', name: 'Schools Paddle Year', level: 'Programme', summary: 'A structured paddling programme for schools and colleges.', enquiryHref: '/activities#schools', groupEnrolment: true },
     { slug: 'private-coaching', name: 'Private coaching', level: 'Programme', summary: 'One-to-one or small-group coaching.' },
   ]),
 ]
@@ -119,6 +144,14 @@ export const courses: Course[] = [
 export function getCourse(slug: string) {
   return courses.find((course) => course.slug === slug)
 }
+
+/** The enquiry page that makes a course a career programme, set in the admin panel. */
+export const CAREERS_PATH = '/academy/careers'
+
+export const isCareerProgramme = (course: Course) => course.enquiryHref?.split(/[?#]/)[0].replace(/\/$/, '') === CAREERS_PATH
+
+/** The courses listed on the Careers page, in catalogue order. */
+export const careerProgrammes = (list: Course[]) => list.filter(isCareerProgramme)
 
 export function courseHref(course: Course) {
   return `/academy/courses/${course.slug}`
@@ -128,8 +161,19 @@ export function categoryName(id: CourseCategoryId) {
   return COURSE_CATEGORIES.find((category) => category.id === id)?.name ?? id
 }
 
+/**
+ * The advance for one learner, exactly as the API charges it: the course's own deposit, but never less than
+ * MIN_DEPOSIT_PERCENT of the price, rounded up to a whole rupee. Undefined for an unpriced course.
+ */
+export function courseDeposit(course: Course): number | undefined {
+  if (!course.price) return undefined
+  const share = Math.ceil((Math.round(course.price * 100) * MIN_DEPOSIT_PERCENT) / 100)
+  const deposit = Math.max(course.depositAmount ?? 0, Math.ceil(share / 100))
+  return deposit < course.price ? deposit : undefined
+}
+
 export function depositEligible(course: Course) {
-  return !!course.price && course.price > DEPOSIT_THRESHOLD
+  return courseDeposit(course) !== undefined
 }
 
 export function formatRupees(amount: number) {
@@ -138,16 +182,37 @@ export function formatRupees(amount: number) {
 
 // Qualification pathway --------------------------------------------------------------------------
 
-export type PathwayStage = { id: string; label: string; text: string; level?: QualificationLevel; href: string }
+/** `levelId`: the matching entry under "Qualification levels" on the pathway page. */
+export type PathwayStage = { id: string; label: string; text: string; level?: QualificationLevel; levelId: string }
 
 export const PATHWAY_STAGES: PathwayStage[] = [
-  { id: 'try', label: 'Try', text: 'Get on the water for the first time.', level: 'Personal award', href: '/academy/courses?category=start-paddling' },
-  { id: 'learn', label: 'Learn', text: 'Build personal skills and confidence.', level: 'Personal award', href: '/academy/courses?category=start-paddling' },
-  { id: 'qualify', label: 'Qualify', text: 'Train to teach paddlesport.', level: 'Instructor', href: '/academy/courses?level=Instructor' },
-  { id: 'lead', label: 'Lead', text: 'Take responsibility for groups on the water.', level: 'Leader', href: '/academy/courses?level=Leader' },
-  { id: 'coach', label: 'Coach', text: 'Develop other paddlers.', level: 'Coach', href: '/academy/courses?level=Coach' },
-  { id: 'tutor', label: 'Tutor', text: 'Help train the next generation of paddlesport professionals.', href: '/academy/qualification-pathway#tutor' },
+  { id: 'try', label: 'Try', text: 'Get on the water for the first time.', level: 'Personal award', levelId: 'personal-awards' },
+  { id: 'learn', label: 'Learn', text: 'Build personal skills and confidence.', level: 'Personal award', levelId: 'personal-awards' },
+  { id: 'qualify', label: 'Qualify', text: 'Train to teach paddlesport.', level: 'Instructor', levelId: 'instructor' },
+  { id: 'lead', label: 'Lead', text: 'Take responsibility for groups on the water.', level: 'Leader', levelId: 'leader' },
+  { id: 'coach', label: 'Coach', text: 'Develop other paddlers.', level: 'Coach', levelId: 'coach' },
+  { id: 'tutor', label: 'Tutor', text: 'Help train the next generation of paddlesport professionals.', levelId: 'tutor' },
 ]
+
+export type PathwayStep = { id: string; label: string; text: string; note: string; action: string; href: string }
+
+/** Each stage with its published courses: it links to them, or to the level's details while it has none. */
+export function pathwaySteps(courses: Course[]): PathwayStep[] {
+  return PATHWAY_STAGES.map(({ id, label, text, level, levelId }) => {
+    const offered = level ? courses.filter((course) => course.level === level) : []
+    if (!offered.length) return { id, label, text, note: level ? 'Courses coming soon' : 'Not offered yet', action: 'About this level', href: `/academy/qualification-pathway#${levelId}` }
+    const prices = offered.flatMap((course) => course.price ?? [])
+    const count = `${offered.length} ${offered.length === 1 ? 'course' : 'courses'}`
+    return {
+      id,
+      label,
+      text,
+      note: prices.length ? `${count} · from ${formatRupees(Math.min(...prices))}` : count,
+      action: offered.length === 1 ? 'View course' : 'View courses',
+      href: offered.length === 1 ? courseHref(offered[0]) : `/academy/courses?level=${encodeURIComponent(level!)}`,
+    }
+  })
+}
 
 export type QualificationLevelInfo = {
   id: string
@@ -195,6 +260,23 @@ export const tutors: Tutor[] = []
 export type Testimonial = { name: string; course: string; quote: string; consentRecorded: true }
 export const testimonials: Testimonial[] = []
 
-export type CourseSession = { id: string; courseSlug: string; startDate: string; endDate?: string; campus: CampusId; capacity?: number; remaining?: number }
-/** Real, confirmed course dates only. Empty until the Academy publishes its schedule. */
+export type CourseSessionStatus = 'scheduled' | 'open' | 'full'
+
+export type CourseSession = {
+  id: string
+  courseSlug: string
+  /** Course name as the batch API sends it, for dates whose course isn't in the loaded catalogue. */
+  courseName?: string
+  startDate: string
+  endDate?: string
+  campus: CampusId
+  capacity?: number
+  /** Undefined when no capacity is set; 0 when full. */
+  remaining?: number
+  status?: CourseSessionStatus
+}
+/**
+ * Built-in course dates: real, confirmed dates only, used when the API is unreachable. Empty, because live dates
+ * come from GET /academy/batches.
+ */
 export const courseSessions: CourseSession[] = []

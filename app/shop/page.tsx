@@ -6,6 +6,7 @@ import { ShopCatalogue } from '@/components/shop/shop-catalogue'
 import { BookingAddOnSection, BulkOrderSection, MembershipSection, PaddlingEssentials, PageHero, ShopServiceStrip, ShopShell, StarterKitSection, ghost, gold } from '@/components/shop/shop-sections'
 import { SHOP_CATEGORIES } from '@/lib/shop'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
+import Link from 'next/link'
 
 const description = 'The Bond Safari Shop: apparel, waterwear, paddling equipment, Academy starter kits and made-to-order SUP boards and kayaks. Delivery across India.'
 
@@ -22,7 +23,7 @@ export default function ShopPage() {
       <PageHero soft eyebrow="The Bond Safari Shop" title={<>Gear up for your<br /><span className="text-sand">next adventure.</span></>} description="Discover paddling essentials, comfortable waterwear and Bond Safari merchandise designed for life on and around the water.">
         <div className="mt-8 flex flex-wrap gap-3">
           <a href="#catalogue" className={gold}>Shop all products <ArrowRight className="ml-2 size-4" aria-hidden /></a>
-          <a href="/shop/collections/paddling-equipment" className={ghost}>Explore paddling gear</a>
+          <Link href="/shop/collections/paddling-equipment" className={ghost}>Explore paddling gear</Link>
         </div>
         <div className="mt-6"><DemoShopToggle className="border-white/30 text-white transition hover:bg-white/10" /></div>
       </PageHero>

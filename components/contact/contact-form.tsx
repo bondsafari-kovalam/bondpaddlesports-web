@@ -1,83 +1,60 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { ShieldCheck } from 'lucide-react'
-import { CheckboxField, SelectField, ServiceForm, TextAreaField, TextField, isEmail } from '@/components/academy/form-kit'
-import { focusRing } from '@/components/locations/primitives'
+import { useEffect, useState } from 'react'
+import { CheckboxField, ServiceForm, SpamTrap, TextAreaField, TextField, isEmail } from '@/components/academy/form-kit'
+import { SelectMenu } from '@/components/ui/select-menu'
 import { CONTACT_ENQUIRY_TYPES, NEEDS_BOOKING_REFERENCE, submitContactEnquiry, type ContactEnquiryType } from '@/lib/contact'
-import { STATUS_LABELS, locations } from '@/lib/locations'
-import { cn } from '@/lib/utils'
+import { isE164Phone } from '@/lib/phone'
 
-const TypeContext = createContext<{ type: ContactEnquiryType | ''; setType: (type: ContactEnquiryType | '') => void }>({ type: '', setType: () => {} })
-export const FORM_ID = 'enquiry'
+/** `locations`: names from the admin panel, for "Preferred location". */
+export function ContactForm({ locations }: { locations: string[] }) {
+  const [type, setType] = useState('')
+  const [location, setLocation] = useState('')
+  const needsReference = NEEDS_BOOKING_REFERENCE.includes(type as ContactEnquiryType)
 
-export function ContactFormProvider({ children }: { children: ReactNode }) {
-  const [type, setType] = useState<ContactEnquiryType | ''>('')
   // Other pages can link to /contact?type=Membership to preselect the enquiry type.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('type')
-    if (requested && (CONTACT_ENQUIRY_TYPES as readonly string[]).includes(requested)) setType(requested as ContactEnquiryType)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
+    if (requested && (CONTACT_ENQUIRY_TYPES as readonly string[]).includes(requested)) setType(requested)
   }, [])
-  return <TypeContext.Provider value={{ type, setType }}>{children}</TypeContext.Provider>
-}
-
-/** Scrolls to the form and preselects the enquiry type. */
-export function EnquiryTypeLink({ type, children, className = '' }: { type: ContactEnquiryType; children: ReactNode; className?: string }) {
-  const { setType } = useContext(TypeContext)
-  return (
-    <a href={`#${FORM_ID}`} onClick={() => { setType(type); window.setTimeout(() => document.getElementById('form-title')?.focus({ preventScroll: true }), 400) }} className={cn(focusRing, className)}>
-      {children}
-    </a>
-  )
-}
-
-const INDIAN_PHONE = /^(\+91[\s-]?)?[6-9]\d{9}$/
-const contactLocations = locations.filter((l) => l.hasDetailPage)
-const locationLabel = (l: (typeof contactLocations)[number]) => `${l.name} — ${STATUS_LABELS[l.status]}`
-
-export function ContactForm() {
-  const { type, setType } = useContext(TypeContext)
-  const needsReference = !!type && NEEDS_BOOKING_REFERENCE.includes(type)
 
   return (
     <ServiceForm
-      submitLabel="Send enquiry"
-      savedMessage="Thank you for contacting Bond Safari. Your enquiry has been received, and our team will review it."
+      submitLabel="Send message"
+      savedMessage="Thank you. We’ve received your message and our team will get back to you."
       validate={(data) => {
+        const value = (key: string) => String(data.get(key) ?? '').trim()
         const e: Record<string, string> = {}
-        if (String(data.get('website') ?? '')) e.website = 'Submission blocked.'
-        if (!String(data.get('name') ?? '').trim()) e.name = 'Enter your full name.'
-        if (!isEmail(String(data.get('email') ?? ''))) e.email = 'Enter a valid email address.'
-        const phone = String(data.get('phone') ?? '').replace(/\s/g, '')
-        if (phone && !INDIAN_PHONE.test(phone)) e.phone = 'Enter a 10-digit Indian mobile number, or leave it blank.'
-        if (!data.get('type')) e.type = 'Choose what your enquiry is about.'
-        if (!String(data.get('subject') ?? '').trim()) e.subject = 'Add a short subject.'
-        if (String(data.get('message') ?? '').trim().length < 10) e.message = 'Tell us how we can help (at least 10 characters).'
-        if (!data.get('consent')) e.consent = 'Please agree so we can use your details to respond.'
+        if (!value('name')) e.name = 'Enter your name.'
+        else if (value('name').length > 120) e.name = 'Keep your name under 120 characters.'
+        if (!isEmail(value('email'))) e.email = 'Enter a valid email address.'
+        if (value('phone') && !isE164Phone(value('phone'))) e.phone = 'Enter a valid phone number, with the country code if outside India.'
+        if (!value('type')) e.type = 'Choose what your message is about.'
+        if (value('bookingReference').length > 40) e.bookingReference = 'Check the booking reference.'
+        if (!value('message')) e.message = 'Tell us how we can help.'
+        else if (value('message').length > 5000) e.message = 'Keep your message under 5,000 characters.'
+        if (!data.get('consent')) e.consent = 'Please agree so we can use your details to reply.'
         return e
       }}
-      submit={(data) => submitContactEnquiry(Object.fromEntries([...data.entries()].filter(([key]) => key !== 'website')))}
+      submit={(data) => submitContactEnquiry(Object.fromEntries(data.entries()))}
     >
       {(errors) => (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Full name" name="name" autoComplete="name" error={errors.name} />
-            <TextField label="Email address" name="email" type="email" autoComplete="email" error={errors.email} />
-            <TextField label="Phone number" name="phone" type="tel" autoComplete="tel" placeholder="+91 98765 43210" optional error={errors.phone} />
-            <SelectField label="Enquiry type" name="type" options={[...CONTACT_ENQUIRY_TYPES]} value={type} onChange={(e) => setType(e.target.value as ContactEnquiryType | '')} error={errors.type} />
-            <SelectField label="Preferred location" name="location" optional options={contactLocations.map(locationLabel)} />
-            {needsReference && <TextField label="Booking reference" name="bookingReference" optional hint="From your booking confirmation, if you have it." />}
+          <SpamTrap />
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+            <TextField label="Name" name="name" autoComplete="name" error={errors.name} />
+            <TextField label="Email" name="email" type="email" autoComplete="email" error={errors.email} />
+            <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone} />
+            <SelectMenu variant="field" label="What is it about?" name="type" value={type} onChange={setType} error={errors.type} options={[{ value: '', label: 'Select…' }, ...CONTACT_ENQUIRY_TYPES.map((item) => ({ value: item, label: item }))]} />
           </div>
-          <TextField label="Subject" name="subject" error={errors.subject} />
-          <TextAreaField label="Message" name="message" placeholder="Tell us how we can help…" error={errors.message} />
-
-          {/* Honeypot for basic spam protection; hidden from people and assistive tech. */}
-          <div className="absolute -left-[9999px]" aria-hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
-
-          <div className="space-y-3 border-t border-mist pt-5">
-            <p className="flex gap-2 text-xs leading-5 text-slate"><ShieldCheck className="size-4 shrink-0 text-success" aria-hidden />We use these details only to respond to your enquiry. Please don’t include payment or health details in your message. Our privacy policy will be linked here once published.</p>
-            <CheckboxField name="consent" error={errors.consent}>I agree that Bond Safari may use my details to respond to this enquiry. <span className="text-slate">Required.</span></CheckboxField>
-            <CheckboxField name="marketing">Send me occasional Bond Safari news and offers. <span className="text-slate">Optional.</span></CheckboxField>
+          {needsReference
+            ? <TextField label="Booking reference" name="bookingReference" optional placeholder="BPS-XXXXX-XXXXX" hint="It’s in your booking confirmation." error={errors.bookingReference} />
+            : locations.length > 1 && <SelectMenu variant="field" label="Location" name="location" optional value={location} onChange={setLocation} options={[{ value: '', label: 'Any location' }, ...locations.map((item) => ({ value: item, label: item }))]} />}
+          <TextAreaField label="Message" name="message" placeholder="How can we help?" error={errors.message} />
+          <div className="pt-1">
+            <CheckboxField name="consent" error={errors.consent}>Use my details to reply to this message. <span className="text-slate">Required.</span></CheckboxField>
+            <CheckboxField name="marketing">Send me occasional news and offers. <span className="text-slate">Optional.</span></CheckboxField>
           </div>
         </>
       )}

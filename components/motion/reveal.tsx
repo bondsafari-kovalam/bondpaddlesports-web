@@ -44,14 +44,14 @@ export function RevealLines({ children, delay = 0, stagger = 0.1 }: { children: 
   )
 }
 
-const groupTags = { div: 'div', ul: 'ul', ol: 'ol' } as const
+type GroupTag = 'div' | 'ul' | 'ol'
 
 /**
  * Drop-in replacement for a grid or list wrapper: each direct child fades up as it scrolls into view,
  * staggered with whichever siblings arrive at the same time. Children added later (filters) are picked up too.
  * The animation itself lives in globals.css under [data-reveal-group].
  */
-export function RevealGroup<T extends keyof typeof groupTags = 'div'>({ as, ...props }: { as?: T } & ComponentPropsWithoutRef<T>) {
+export function RevealGroup<T extends GroupTag = 'div'>({ as, ...props }: { as?: T } & ComponentPropsWithoutRef<T>) {
   const ref = useRef<HTMLElement>(null)
   const Tag = (as ?? 'div') as 'div'
 
@@ -123,6 +123,7 @@ export function CountUp({ value, className }: { value: number; className?: strin
 
   useEffect(() => {
     if (!seen) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- with reduced motion the counter jumps straight to its final value
     if (reduce) { setShown(value); return }
     const controls = animate(0, value, { duration: 1.8, ease: EXPO, onUpdate: (v) => setShown(Math.round(v)) })
     return () => controls.stop()

@@ -14,8 +14,8 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
     <form action={action} noValidate className="space-y-5">
       {state?.error && <p role="alert" className="flex gap-2 rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{state.error}</p>}
 
-      <Field label="User ID or email" error={state?.fieldErrors?.identifier}>
-        {(a11y) => <input {...a11y} name="identifier" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} defaultValue={state?.identifier} required disabled={disabled} className={inputClass} />}
+      <Field label="User ID" error={state?.fieldErrors?.userId}>
+        {(a11y) => <input {...a11y} name="userId" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} defaultValue={state?.userId} required disabled={disabled} className={inputClass} />}
       </Field>
 
       <Field label="Password" error={state?.fieldErrors?.password}>
@@ -29,8 +29,10 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
         )}
       </Field>
 
+      <p className="text-xs leading-5 text-slate">Next, you’ll enter your name and mobile number.</p>
+
       <button type="submit" disabled={disabled || pending} className={`${primaryButton} w-full`}>
-        {pending ? <><Loader2 className="mr-2 size-4 animate-spin" aria-hidden />Signing in…</> : <>Sign in<ArrowRight className="ml-2 size-4" aria-hidden /></>}
+        {pending ? <><Loader2 className="mr-2 size-4 animate-spin" aria-hidden />Signing in…</> : <>Continue<ArrowRight className="ml-2 size-4" aria-hidden /></>}
       </button>
     </form>
   )

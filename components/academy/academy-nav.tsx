@@ -8,7 +8,6 @@ const items = [
   { label: 'Pathway', href: '/academy/qualification-pathway' },
   { label: 'Calendar', href: '/academy/calendar' },
   { label: 'Careers', href: '/academy/careers' },
-  { label: 'Schools', href: '/academy/schools' },
   { label: 'Certificate check', href: '/academy/certificate-check' },
 ]
 

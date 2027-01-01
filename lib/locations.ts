@@ -83,12 +83,19 @@ export type Location = {
   context: string
   waterTypes: WaterType[]
   summary?: string
+  /** Full description from the admin panel (detail page only). */
+  description?: string
+  /** Opening hours from the admin panel, e.g. "Mon–Sun 06:00–18:00". */
+  openingHours?: string
+  openingHoursNote?: string
   /** ISO date, operating locations only. */
   operatingSince?: string
   plannedOpening?: string
   phase?: 'Phase 2 · FY28' | 'Phase 3 · FY29' | 'Phase 4 · FY30–31'
   meetingPoint?: string
   activities: LocationActivity[]
+  /** Activities offered here in the Admin Panel; set on the /locations directory, where they can be filtered by. */
+  offered?: { slug: string; name: string }[]
   startingPrice?: number
   image?: LocationImage
   /** Approved location media only; guest photos need recorded written permission. */

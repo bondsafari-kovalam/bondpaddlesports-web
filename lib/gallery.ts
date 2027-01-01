@@ -1,10 +1,14 @@
 /**
  * Gallery & Reviews data.
  *
- * GALLERY_ITEMS holds approved Bond Safari photographs only (with recorded permission for any
- * identifiable guest, and parent/guardian consent for identifiable children). The first set below
- * was supplied by Bond: the Muziris Water Trails team and kayak fleet. Location and date are left
- * off until Bond confirms where and when each was taken.
+ * The gallery's photos come from the API (GET /gallery, managed in Admin → Gallery; see
+ * services/gallery.service.ts): approved Bond Safari photographs only, with recorded permission for any
+ * identifiable guest and parent/guardian consent for identifiable children.
+ *
+ * BOND_PHOTOS are Bond's own photographs bundled with the site (public/images/bond), used across other
+ * pages. They were the gallery's first set and were imported into the API's gallery with their captions
+ * (bondpaddlesports-backend `npm run gallery:import`), so they are now managed there like any other photo.
+ * Location and date are left off until Bond confirms where and when each was taken.
  *
  * LAYOUT_PREVIEW_ITEMS are untitled art tiles (no photographs) used only when a visitor opens the
  * clearly labelled layout preview, so filters and the lightbox can be reviewed before real photos
@@ -33,6 +37,8 @@ export type GalleryItem = {
   height: number
   alt: string
   caption: string
+  /** Longer text shown in the lightbox, when the admin wrote one. */
+  description?: string
   category: GalleryCategoryId
   /** Only when the photo's location is verified. */
   locationSlug?: string
@@ -70,8 +76,6 @@ export const BOND_PHOTOS = {
   briefingBeforeSettingOff: { id: 'briefing-before-setting-off', src: '/images/bond/briefing-before-setting-off.jpg', width: 1536, height: 1024, category: 'groups', caption: 'A briefing on the bank before setting off', alt: 'Guests in orange life jackets listening as a team member holds a paddle beside a kayak on the bank, with the backwater and bridge behind' },
   teamByTheWater: { id: 'team-by-the-water', src: '/images/bond/team-by-the-water.jpg', width: 1536, height: 1024, category: 'groups', caption: 'The Bond Safari team by the water', alt: 'The Bond Safari team, most in black team T-shirts, standing on a paved waterside path with kayaks behind them' },
 } satisfies Record<string, GalleryItem & { src: string }>
-
-export const GALLERY_ITEMS: GalleryItem[] = Object.values(BOND_PHOTOS)
 
 const preview = (id: string, category: GalleryCategoryId, caption: string, width: number, height: number): GalleryItem => ({
   id: `preview-${id}`,

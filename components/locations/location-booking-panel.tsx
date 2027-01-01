@@ -1,4 +1,5 @@
 import { BookCta } from '@/components/booking/book-cta'
+import { UpcomingSessions } from '@/components/booking/upcoming-sessions'
 import { NotifyMeButton } from '@/components/locations/notify-me'
 import { bookingHref } from '@/lib/group-booking'
 import type { Location } from '@/lib/locations'
@@ -14,5 +15,10 @@ export function LocationBookingPanel({ location }: { location: Location }) {
       </div>
     )
   }
-  return <BookCta title={`Book ${location.name}`} fromPrice={location.startingPrice} href={bookingHref({ location: location.slug })} />
+  return (
+    <div className="space-y-5">
+      <BookCta title={`Book ${location.name}`} fromPrice={location.startingPrice} href={bookingHref({ location: location.slug })} />
+      <UpcomingSessions location={location.slug} />
+    </div>
+  )
 }

@@ -5,11 +5,14 @@ import { focusRing } from '@/components/locations/primitives'
 
 const LINKS = [
   { href: '/investor/dashboard', label: 'Dashboard' },
+  // Design preview pages on sample data (lib/investor/mock).
+  { href: '/investor/performance', label: 'Performance' },
   { href: '/investor/round', label: 'The round' },
   { href: '/investor/business-plan', label: 'Business plan' },
   { href: '/investor/network', label: 'Expansion network' },
   { href: '/investor/feasibility', label: 'Feasibility studies' },
   { href: '/investor/documents', label: 'Documents' },
+  { href: '/investor/reports', label: 'Reports' },
   { href: '/investor/updates', label: 'Updates' },
 ]
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { GroupBooking } from '@/components/booking/group-booking'
+import { LeaveBookingButton } from '@/components/booking/leave-booking-button'
 import { HeroBackdrop } from '@/components/site/hero-backdrop'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
@@ -21,9 +22,10 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
   return (
     <main className="min-h-screen overflow-x-clip bg-paper text-ink">
       <SiteHeader bookHref="#booking" />
-      <section className="relative overflow-hidden bg-ink pb-14 pt-36 text-white lg:pb-16 lg:pt-44">
+      <section className="relative overflow-hidden bg-ink pb-14 pt-28 text-white lg:pb-16 lg:pt-32">
         <HeroBackdrop src={HERO_IMAGES.groups} />
         <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+          <LeaveBookingButton />
           <p className="mb-5 text-xs font-bold uppercase tracking-[0.25em] text-teal-pale">Book</p>
           <h1 className="max-w-3xl font-display text-5xl font-black leading-[.95] tracking-tight sm:text-7xl">Book your paddle. <span className="text-sand">Solo or together.</span></h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-white/80">Come on your own or bring the whole group. Add activities, choose who joins each one, and book it all at once.</p>

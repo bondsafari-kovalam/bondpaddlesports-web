@@ -1,19 +1,24 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowRight, Info, SearchX } from 'lucide-react'
+import { ArrowDown, ArrowRight, Info, Loader2, RotateCw, SearchX } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { ActivityCard, ActivityVisual } from '@/components/activities/activity-card'
 import { ActiveActivityChips, ActivityFilters, ActivitySearch, emptyActivityFilters, matchesActivityFilters, sortOptions, startingPriceSort, type ActivityFilterState, type SortKey } from '@/components/activities/activity-filters'
 import { IllustrativeLabel, LocationStatusBadge, focusRing } from '@/components/locations/primitives'
 import { AmbientVideo, HeroFilm } from '@/components/motion/ambient-video'
 import { Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
-import { activities, activitiesAt, activityHref, formatDuration, type Activity } from '@/lib/activities'
-import { locationHref, locations } from '@/lib/locations'
+import { HelpCard } from '@/components/site/help-card'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { activitiesAt, activityHref, formatDuration, offeringsFor, startingPriceFor, type Activity } from '@/lib/activities'
+import { formatPrice, locationHref, locations, type Location } from '@/lib/locations'
 import { ROUTES } from '@/lib/site'
 import { FILMS } from '@/lib/media'
+import { useActivitiesStore, type ActivitiesSource } from '@/store/activities.store'
 
-const featured = activities.filter((activity) => activity.featured)
+/** Each showcase card adds a screen of scrolling, so only a few are pinned; the full list follows. */
+const SHOWCASE_LIMIT = 4
+
 const shortName = (activity: Activity) => (activity.slug === 'stand-up-paddleboarding' ? 'SUP' : activity.name)
 
 export function ActivitiesHero() {
@@ -36,7 +41,8 @@ export function ActivitiesHero() {
 
 function ShowcaseCard({ activity, index }: { activity: Activity; index: number }) {
   const href = activityHref(activity)
-  const facts = [activity.skillLevel, activity.durationMinutes && formatDuration(activity.durationMinutes)].filter(Boolean)
+  const price = startingPriceFor(activity)
+  const facts = [activity.durationMinutes && formatDuration(activity.durationMinutes), activity.skillLevel, price && `From ${formatPrice(price)} / person`].filter(Boolean)
   return (
     <a href={href} className={`group relative block h-[70svh] max-h-[680px] min-h-[420px] w-[85vw] shrink-0 snap-center overflow-hidden rounded-3xl text-white sm:w-[70vw] lg:w-[min(62vw,980px)] ${focusRing}`}>
       {activity.ambientVideo
@@ -47,9 +53,9 @@ function ShowcaseCard({ activity, index }: { activity: Activity; index: number }
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-6 p-6 sm:p-10 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-lg">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-white/60">0{index + 1} · {activity.category}</p>
-          <h3 className="mt-3 font-display text-4xl font-black tracking-tight sm:text-6xl">{activity.name}</h3>
-          <p className="mt-3 text-sm leading-6 text-white/80 sm:text-base">{activity.summary}</p>
-          {facts.length > 0 && <p className="mt-3 text-xs font-medium text-white/60">{facts.join(' · ')}</p>}
+          <h3 className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl">{activity.name}</h3>
+          <p className="mt-3 line-clamp-3 text-sm leading-6 text-white/80 sm:text-base">{activity.summary}</p>
+          {facts.length > 0 && <p className="mt-3 text-sm font-semibold text-white">{facts.join(' · ')}</p>}
         </div>
         <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-ink transition group-hover:bg-sand">Explore {shortName(activity)} <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
       </div>
@@ -106,8 +112,26 @@ function ActivityShowcase({ items }: { items: Activity[] }) {
   )
 }
 
-function LocationAvailabilityOverview() {
-  const shown = locations.filter((location) => location.hasDetailPage)
+/**
+ * Locations with the activities they offer. From the API, built from each activity's GET /activities/{slug}/locations
+ * rows (no extra request); in fallback mode, the built-in locations and their preview pairings as before.
+ */
+function locationLineUps(activities: Activity[], source: ActivitiesSource): { location: Location; offered: Activity[] }[] {
+  if (source === 'fallback') return locations.filter((location) => location.hasDetailPage).map((location) => ({ location, offered: activitiesAt(location.slug) }))
+  const byLocation = new Map<string, { location: Location; offered: Activity[] }>()
+  for (const activity of activities) {
+    for (const { location } of offeringsFor(activity).filter((offering) => offering.source !== 'planned' && offering.location.hasDetailPage)) {
+      const entry = byLocation.get(location.slug) ?? { location, offered: [] }
+      if (!entry.offered.includes(activity)) entry.offered.push(activity)
+      byLocation.set(location.slug, entry)
+    }
+  }
+  return [...byLocation.values()]
+}
+
+function LocationAvailabilityOverview({ activities, source }: { activities: Activity[]; source: ActivitiesSource }) {
+  const lineUps = locationLineUps(activities, source)
+  if (lineUps.length === 0) return null
   return (
     <section className="px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="by-location">
       <div className="mx-auto max-w-7xl">
@@ -116,10 +140,9 @@ function LocationAvailabilityOverview() {
             <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Activities by location</p>
             <h2 id="by-location" className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Where can you paddle?</RevealLines></h2>
           </div>
-          <p className="flex max-w-md gap-2 text-sm leading-6 text-slate"><Info className="mt-1 size-4 shrink-0 text-teal-strong" aria-hidden />Line-ups marked “preview” are demonstration pairings until Bond confirms what runs at each location.</p>
+          {source === 'fallback' && <p className="flex max-w-md gap-2 text-sm leading-6 text-slate"><Info className="mt-1 size-4 shrink-0 text-teal-strong" aria-hidden />Line-ups marked “preview” are demonstration pairings until Bond confirms what runs at each location.</p>}
         </div>
-        <RevealGroup as="ul">{shown.map((location) => {
-            const offered = activitiesAt(location.slug)
+        <RevealGroup as="ul">{lineUps.map(({ location, offered }) => {
             return (
               <li key={location.slug} className="group grid gap-4 border-b border-line py-7 transition-colors hover:bg-paper-bright md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto] md:items-center md:gap-8 md:px-4">
                 <div>
@@ -145,7 +168,34 @@ function LocationAvailabilityOverview() {
   )
 }
 
+/** Shown above the list while the built-in catalogue stands in for the Admin Panel list. */
+function FallbackNotice() {
+  const loading = useActivitiesStore((state) => state.loading)
+  const retryFailed = useActivitiesStore((state) => state.retryFailed)
+  const load = useActivitiesStore((state) => state.load)
+  return (
+    <div role="status" className="mb-6 flex flex-col gap-3 rounded-2xl border border-sand/60 bg-sand-soft px-4 py-3 text-sm text-sand-ink sm:flex-row sm:items-center sm:justify-between">
+      <p className="flex gap-2 leading-6"><Info className="mt-1 size-4 shrink-0" aria-hidden />
+        <span>{retryFailed ? 'Still can’t reach our live activity list. ' : 'Live activity details couldn’t be loaded, so you’re seeing our standard line-up. '}Prices, locations and availability may differ.</span>
+      </p>
+      <button type="button" onClick={() => void load()} disabled={loading} className={`inline-flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white disabled:opacity-60 ${focusRing}`}>
+        {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RotateCw className="size-4" aria-hidden />}{loading ? 'Trying again…' : 'Try again'}
+      </button>
+    </div>
+  )
+}
+
 export function ActivitiesExplorer() {
+  const activities = useActivitiesStore((state) => state.activities)
+  const categories = useActivitiesStore((state) => state.categories)
+  const source = useActivitiesStore((state) => state.source)
+  // Featured in the admin panel (or the built-in pick); if none are, the first few keep the showcase filled.
+  const featured = useMemo(() => {
+    const picked = activities.filter((activity) => activity.featured)
+    const pool = picked.length ? picked : activities
+    // Timed sessions first: anyone can book them, while the group programmes are arranged on request.
+    return [...pool].sort((a, b) => Number(!!b.durationMinutes) - Number(!!a.durationMinutes)).slice(0, SHOWCASE_LIMIT)
+  }, [activities])
   const [filters, setFilters] = useState<ActivityFilterState>(emptyActivityFilters)
   const [sort, setSort] = useState<SortKey>('recommended')
   const sorts = sortOptions(activities)
@@ -155,7 +205,7 @@ export function ActivitiesExplorer() {
     if (sort === 'price') return [...filtered].sort(startingPriceSort)
     if (sort === 'duration') return [...filtered].sort((a, b) => (a.durationMinutes ?? Infinity) - (b.durationMinutes ?? Infinity))
     return filtered
-  }, [filters, sort])
+  }, [activities, filters, sort])
 
   return (
     <>
@@ -173,19 +223,23 @@ export function ActivitiesExplorer() {
             <p className="text-sm text-slate" role="status" aria-live="polite"><span className="font-semibold text-ink">{results.length}</span> of {activities.length} activities</p>
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-full sm:w-64"><ActivitySearch value={filters.query} onChange={(query) => setFilters({ ...filters, query })} /></div>
-              <ActivityFilters activities={activities} filters={filters} setFilters={setFilters} resultCount={results.length} />
-              <label className="min-w-0 flex-1 sm:flex-none">
-                <span className="sr-only">Sort by</span>
-                <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className={`h-11 w-full rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink transition hover:border-ink ${focusRing}`}>
-                  {sorts.map((option) => <option key={option.value} value={option.value} disabled={!option.enabled}>{option.label}{option.enabled ? '' : ' (awaiting data)'}</option>)}
-                </select>
-              </label>
+              <ActivityFilters activities={activities} categories={categories} filters={filters} setFilters={setFilters} resultCount={results.length} />
+              <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+                <SelectMenu
+                  variant="pill"
+                  label="Sort by"
+                  value={sort}
+                  onChange={(value) => setSort(value as SortKey)}
+                  options={sorts.map((option) => ({ value: option.value, label: option.label, disabled: !option.enabled, note: option.enabled ? undefined : 'awaiting data' }))}
+                />
+              </div>
             </div>
           </div>
         </div>
 
         <div className="mx-auto max-w-7xl px-5 pb-8 pt-8 lg:px-8">
-          <ActiveActivityChips filters={filters} setFilters={setFilters} />
+          {source === 'fallback' && <FallbackNotice />}
+          <ActiveActivityChips activities={activities} filters={filters} setFilters={setFilters} />
           {results.length === 0 ? (
             <div className="mt-6 flex flex-col items-center rounded-3xl border border-dashed border-ink/15 px-6 py-20 text-center">
               <SearchX className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
@@ -194,12 +248,16 @@ export function ActivitiesExplorer() {
               <button type="button" onClick={() => setFilters(emptyActivityFilters)} className={`mt-6 min-h-11 rounded-full bg-ink px-5 text-sm font-semibold text-white ${focusRing}`}>Clear all filters</button>
             </div>
           ) : (
-            <RevealGroup className="mt-6 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">{results.map((activity) => <ActivityCard key={activity.slug} activity={activity} />)}</RevealGroup>
+            <RevealGroup className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {results.map((activity) => <ActivityCard key={activity.slug} activity={activity} />)}
+              {/* Completes the last row at each width; hidden where the row is already full on large screens. */}
+              <HelpCard title="Not sure which one to pick?" className={`${results.length % 2 ? '' : 'md:col-span-2'} ${['lg:hidden', 'lg:col-span-2', 'lg:col-span-1'][results.length % 3]}`} />
+            </RevealGroup>
           )}
         </div>
       </section>
 
-      <LocationAvailabilityOverview />
+      <LocationAvailabilityOverview activities={activities} source={source} />
     </>
   )
 }
