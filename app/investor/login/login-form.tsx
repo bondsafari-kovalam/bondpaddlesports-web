@@ -29,7 +29,7 @@ export function LoginForm({ disabled }: { disabled: boolean }) {
         )}
       </Field>
 
-      <p className="text-xs leading-5 text-slate">Next, you’ll confirm your name and mobile number. A new number, or a new device, gets a one-time code by SMS.</p>
+      <p className="text-xs leading-5 text-slate">Next, you’ll enter your name and mobile number.</p>
 
       <button type="submit" disabled={disabled || pending} className={`${primaryButton} w-full`}>
         {pending ? <><Loader2 className="mr-2 size-4 animate-spin" aria-hidden />Signing in…</> : <>Continue<ArrowRight className="ml-2 size-4" aria-hidden /></>}

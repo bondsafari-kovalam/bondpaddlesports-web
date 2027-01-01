@@ -3,7 +3,7 @@ import { CheckCircle2, LogOut, MonitorSmartphone, Phone, UserRound } from 'lucid
 import { PageIntro } from '@/components/investor/portal-ui'
 import { formatDateTime } from '@/components/investor/preview/preview-ui'
 import { focusRing } from '@/components/locations/primitives'
-import { requireInvestorSession } from '@/lib/investor/session'
+import { deviceToken, requireInvestorSession } from '@/lib/investor/session'
 import { forgetDevice, logout } from '../../actions'
 
 export const metadata: Metadata = { title: 'Your details' }
@@ -13,10 +13,12 @@ const button = `inline-flex min-h-11 items-center gap-2 rounded-full border bord
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { person, expiresAt } = await requireInvestorSession()
   const { device } = await searchParams
+  // Only a browser that confirmed the number by SMS code has one (none while the code is paused in the API).
+  const confirmedDevice = Boolean(await deviceToken())
   const details = [
     { icon: UserRound, label: 'Name', value: person.fullName },
     { icon: Phone, label: 'Mobile number', value: person.phone },
-    { icon: CheckCircle2, label: 'Number confirmed', value: `${formatDateTime(person.verifiedAt)} IST` },
+    { icon: CheckCircle2, label: 'Number saved', value: `${formatDateTime(person.verifiedAt)} IST` },
     { icon: MonitorSmartphone, label: 'Sign-ins with this number', value: String(person.visitCount) },
   ]
   return (
@@ -41,10 +43,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
         <section aria-labelledby="device-title" className="rounded-3xl border border-line bg-paper-bright p-6">
           <h2 id="device-title" className="font-display text-lg font-bold tracking-tight">This device</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-strong">This browser has confirmed your number, so you can sign in here without an SMS code for the next 90 days. On a shared computer, forget it.</p>
-          {device === 'forgotten' && <p role="status" className="mt-4 rounded-xl bg-sand-soft p-3 text-sm font-semibold text-sand-ink">Done. The next sign-in on this browser will need an SMS code.</p>}
+          <p className="mt-2 text-sm leading-6 text-slate-strong">{confirmedDevice ? 'This browser has confirmed your number. On a shared computer, forget it and sign out.' : 'On a shared computer, sign out when you have finished.'}</p>
+          {device === 'forgotten' && <p role="status" className="mt-4 rounded-xl bg-sand-soft p-3 text-sm font-semibold text-sand-ink">Done. This browser is forgotten.</p>}
           <div className="mt-5 flex flex-wrap gap-3">
-            <form action={forgetDevice}><button type="submit" className={button}><MonitorSmartphone className="size-4" aria-hidden />Forget this device</button></form>
+            {confirmedDevice && <form action={forgetDevice}><button type="submit" className={button}><MonitorSmartphone className="size-4" aria-hidden />Forget this device</button></form>}
             <form action={logout}><button type="submit" className={button}><LogOut className="size-4" aria-hidden />Sign out</button></form>
           </div>
         </section>

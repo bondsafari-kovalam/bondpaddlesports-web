@@ -12,7 +12,7 @@ import Link from 'next/link'
 export const metadata: Metadata = { title: 'Sign in' }
 
 // This page is public: describe the portal, never show round figures here.
-const SAFEGUARDS = ['Mobile number confirmed by SMS', 'Signs out after 8 hours', 'Invitation only']
+const SAFEGUARDS = ['Private sign-in', 'Signs out after 8 hours', 'Invitation only']
 
 export default async function InvestorLoginPage() {
   const state = await getInvestorState()
