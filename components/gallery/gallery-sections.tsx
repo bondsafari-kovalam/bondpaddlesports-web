@@ -1,12 +1,12 @@
-import { ArrowRight, Camera, ExternalLink, GraduationCap, Heart, MessageSquareQuote, ShieldCheck, Star, Users, Waves, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Camera, GraduationCap, Heart, MessageSquareQuote, ShieldCheck, Users, Waves, type LucideIcon } from 'lucide-react'
 import { FeedbackForm } from '@/components/gallery/feedback-form'
 import { Suspense } from 'react'
 import { Gallery, GallerySkeleton, GalleryUnavailable } from '@/components/gallery/gallery'
-import { getGalleryPhotos } from '@/services/gallery.service'
+import { getFeedbackOptions, getGalleryLocations, getGalleryPhotos } from '@/services/gallery.service'
+import { ReviewList } from '@/components/gallery/review-list'
+import { getReviews } from '@/services/review.service'
 import { LocationTile } from '@/components/locations/location-card'
 import { Eyebrow, IllustrativeLabel, focusRing } from '@/components/locations/primitives'
-import { REVIEWS, REVIEW_SOURCE } from '@/lib/gallery'
-import { locations } from '@/lib/locations'
 import { CONTACT, ROUTES } from '@/lib/site'
 import { Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
 import { HeroBackdrop } from '@/components/site/hero-backdrop'
@@ -58,8 +58,9 @@ export function GalleryNav() {
 
 /** Fetches the published photos on the server; streamed in behind GallerySkeleton (see GallerySection). */
 async function GalleryPhotos() {
-  const result = await getGalleryPhotos()
-  return result.ok ? <Gallery items={result.items} /> : <GalleryUnavailable />
+  const [result, locations] = await Promise.all([getGalleryPhotos(), getGalleryLocations()])
+  if (!result.ok) return <GalleryUnavailable />
+  return <Gallery items={result.items} locationNames={Object.fromEntries(locations.map(({ slug, name }) => [slug, name]))} />
 }
 
 export function GallerySection() {
@@ -81,8 +82,9 @@ export function GallerySection() {
   )
 }
 
-export function ReviewsSection() {
-  const hasSummary = REVIEW_SOURCE && (REVIEW_SOURCE.averageRating !== undefined || REVIEW_SOURCE.totalReviews !== undefined)
+/** Reviews the team has published (Admin → Guest reviews). No average is shown: only approved reviews are listed. */
+export async function ReviewsSection() {
+  const result = await getReviews()
   return (
     <section id="reviews" className="scroll-mt-16 bg-ink px-5 py-24 text-white lg:px-8 lg:py-32" aria-labelledby="reviews-title">
       <div className="mx-auto max-w-7xl">
@@ -91,36 +93,22 @@ export function ReviewsSection() {
             <Eyebrow tone="cyan">Guest experiences</Eyebrow>
             <h2 id="reviews-title" className="mt-3 max-w-3xl font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>The memories matter.<br /><span className="text-sand">The voices matter too.</span></RevealLines></h2>
           </div>
-          <p className="max-w-md text-base leading-7 text-white/70">Feedback shared by guests about their experiences with Bond Safari. We only show genuine reviews from real guests.</p>
+          <p className="max-w-md text-base leading-7 text-white/70">Sent by guests from this page and published with their permission, after our team has read them.</p>
         </div>
 
-        {/* The summary shows only figures supplied by a verified review platform, never computed from a subset. */}
-        {hasSummary && REVIEW_SOURCE && (
-          <div className="mt-12 flex flex-wrap items-center gap-6 border-y border-white/15 py-6">
-            {REVIEW_SOURCE.averageRating !== undefined && <p className="flex items-center gap-2 font-display text-5xl font-black"><Star className="size-9 fill-sand text-sand" aria-hidden />{REVIEW_SOURCE.averageRating.toFixed(1)}</p>}
-            {REVIEW_SOURCE.totalReviews !== undefined && <p className="text-sm text-white/70">{REVIEW_SOURCE.totalReviews} reviews on {REVIEW_SOURCE.name}</p>}
-            <a href={REVIEW_SOURCE.url} target="_blank" rel="noopener noreferrer" className={`ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-teal-pale transition hover:text-white ${focusRing}`}>View on {REVIEW_SOURCE.name} <ExternalLink className="size-4" aria-hidden /></a>
-          </div>
-        )}
-
-        {REVIEWS.length ? (
-          <RevealGroup as="ul" className="mt-12 grid gap-px overflow-hidden rounded-3xl bg-white/10 md:grid-cols-2 lg:grid-cols-3">{REVIEWS.map((review) => (
-              <li key={review.displayName + review.text.slice(0, 20)} className="flex flex-col bg-ink p-7">
-                {review.rating !== undefined && <p className="flex gap-0.5" aria-label={`${review.rating} out of 5`}>{Array.from({ length: 5 }, (_, i) => <Star key={i} className={`size-4 ${i < review.rating! ? 'fill-sand text-sand' : 'text-white/20'}`} aria-hidden />)}</p>}
-                <blockquote className="mt-5 flex-1 font-display text-lg leading-7">“{review.text}”</blockquote>
-                <p className="mt-6 font-semibold">{review.displayName}</p>
-                <p className="text-xs text-white/60">{[review.activity, review.date, review.source?.name].filter(Boolean).join(' · ')}</p>
-              </li>
-            ))}
-          </RevealGroup>
+        {result.ok && result.items.length > 0 ? (
+          <>
+            <ReviewList reviews={result.items} />
+            <a href="#feedback" className={`mt-10 ${gold}`}>Write a review <ArrowRight className="size-4" aria-hidden /></a>
+          </>
         ) : (
           <Reveal className="mt-12 grid gap-8 border-t border-white/15 pt-10 md:grid-cols-[auto_1fr_auto] md:items-center">
             <MessageSquareQuote className="size-10 text-sand" strokeWidth={1.3} aria-hidden />
             <div>
-              <p className="font-display text-2xl font-bold tracking-tight">Guest reviews will appear here.</p>
-              <p className="mt-1 text-sm text-white/65">Paddled with us already? Your words could be the first.</p>
+              <p className="font-display text-2xl font-bold tracking-tight">{result.ok ? 'Guest reviews will appear here.' : 'We couldn’t load the reviews just now.'}</p>
+              <p className="mt-1 text-sm text-white/65">{result.ok ? 'Paddled with us already? Your words could be the first.' : 'Please try again in a moment. You can still share yours.'}</p>
             </div>
-            <a href="#feedback" className={gold}>Share your feedback <ArrowRight className="size-4" aria-hidden /></a>
+            <a href="#feedback" className={gold}>Write a review <ArrowRight className="size-4" aria-hidden /></a>
           </Reveal>
         )}
       </div>
@@ -128,7 +116,8 @@ export function ReviewsSection() {
   )
 }
 
-export function FeedbackSection() {
+export async function FeedbackSection() {
+  const experienceOptions = await getFeedbackOptions()
   const contact = CONTACT.email ? `mailto:${CONTACT.email}` : CONTACT.phone ? `tel:${CONTACT.phone.replace(/\s/g, '')}` : undefined
   const principles = [
     'Use approved images and respect guest privacy.',
@@ -151,7 +140,7 @@ export function FeedbackSection() {
           </div>
           <a href={contact ?? ROUTES.contact} className={`mt-8 ${textLink}`}>Or contact our team directly <ArrowRight className="size-4" aria-hidden /></a>
         </div>
-        <div className="rounded-3xl border border-line bg-white p-6 sm:p-10"><FeedbackForm /></div>
+        <div className="rounded-3xl border border-line bg-white p-6 sm:p-10"><FeedbackForm experienceOptions={experienceOptions} /></div>
       </div>
     </section>
   )
@@ -186,8 +175,11 @@ export function FeaturedExperiences() {
   )
 }
 
-export function GalleryLocations() {
-  const shown = locations.filter((location) => location.hasDetailPage)
+/** Published locations from the admin panel; fewer than three share the row with wider tiles. */
+export async function GalleryLocations() {
+  const shown = (await getGalleryLocations()).filter((location) => location.hasDetailPage)
+  if (!shown.length) return null
+  const few = shown.length < 3
   return (
     <section id="where" className="scroll-mt-16 border-t border-line px-5 py-24 lg:px-8 lg:py-32" aria-labelledby="where-title">
       <div className="mx-auto max-w-7xl">
@@ -195,7 +187,7 @@ export function GalleryLocations() {
           <div><Eyebrow>Locations</Eyebrow><h2 id="where-title" className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>See where the adventure takes you.</RevealLines></h2></div>
           <a href={ROUTES.locations} className={textLink}>All locations <ArrowRight className="size-4" aria-hidden /></a>
         </div>
-        <RevealGroup className="-mx-5 mt-12 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">{shown.map((location) => <LocationTile key={location.slug} location={location} className="w-[70vw] shrink-0 snap-start sm:w-[42vw] lg:w-auto" />)}</RevealGroup>
+        <RevealGroup className={`-mx-5 mt-12 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 [scrollbar-width:none] lg:mx-0 lg:grid lg:overflow-visible lg:px-0 ${few ? 'lg:grid-cols-2' : 'lg:grid-cols-4'}`}>{shown.map((location) => <LocationTile key={location.slug} location={location} className={`w-[70vw] shrink-0 snap-start sm:w-[42vw] lg:w-auto ${few ? 'lg:aspect-[16/10]' : ''}`} />)}</RevealGroup>
       </div>
     </section>
   )

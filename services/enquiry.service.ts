@@ -3,6 +3,7 @@ import { endpoints } from '@/lib/api/endpoints'
 import type { ServiceResult } from '@/lib/academy-service'
 import type { AcademyCareersBody, AcademyEnquiryBody, AcademySchoolsBody, ApiEnquiryReceipt, BookingLeadBody, FeedbackBody, GeneralEnquiryBody, GroupEnquiryBody, NotifyMeBody } from '@/types/academy'
 import type { ApiSuccess } from '@/types/api'
+import type { ReviewBody } from '@/types/review'
 
 /**
  * Anonymous enquiry submissions (POST /enquiries/*), called from the browser.
@@ -68,4 +69,6 @@ export const enquiryService = {
   notifyMe: (body: NotifyMeBody) => postEnquiry(endpoints.enquiries.notifyMe(), compact(body)),
   bookingLead: (body: BookingLeadBody) => postEnquiry(endpoints.enquiries.bookingLead(), compact(body)),
   feedback: (body: FeedbackBody) => postEnquiry(endpoints.enquiries.feedback(), compact(body)),
+  /** A guest review for approval (POST /reviews), when the guest agrees to have it published. */
+  review: (body: ReviewBody) => postEnquiry(endpoints.reviews.submit(), compact(body)),
 }

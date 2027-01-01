@@ -1,5 +1,5 @@
 /**
- * Gallery & Reviews data.
+ * Gallery data. Guest reviews come from the API too (services/review.service.ts).
  *
  * The gallery's photos come from the API (GET /gallery, managed in Admin → Gallery; see
  * services/gallery.service.ts): approved Bond Safari photographs only, with recorded permission for any
@@ -13,9 +13,6 @@
  * LAYOUT_PREVIEW_ITEMS are untitled art tiles (no photographs) used only when a visitor opens the
  * clearly labelled layout preview, so filters and the lightbox can be reviewed before real photos
  * arrive. They never claim to show a real place, person or event.
- *
- * REVIEWS / REVIEW_SOURCE stay empty until genuine reviews or a verified review platform are
- * connected. No ratings or counts are ever derived from sample data.
  */
 
 export type GalleryCategoryId = 'kayaking' | 'canoeing' | 'sup' | 'locations' | 'academy' | 'groups'
@@ -97,18 +94,3 @@ export const LAYOUT_PREVIEW_ITEMS: GalleryItem[] = [
   preview('8', 'locations', 'Where the backwaters open up', 4, 3),
   preview('9', 'groups', 'A team on the water', 3, 4),
 ]
-
-export type Review = {
-  displayName: string
-  text: string
-  rating?: number
-  activity?: string
-  locationSlug?: string
-  date?: string
-  source?: { name: string; url?: string }
-}
-
-export const REVIEWS: Review[] = []
-
-/** A verified external review profile (e.g. Google Business). Summary figures must come from it. */
-export const REVIEW_SOURCE: { name: string; url: string; averageRating?: number; totalReviews?: number } | undefined = undefined

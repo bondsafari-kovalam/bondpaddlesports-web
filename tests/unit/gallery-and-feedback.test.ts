@@ -3,8 +3,9 @@ import { afterEach, describe, it } from 'node:test'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 import { api } from '@/lib/api/client'
 import { toGalleryItem, toGalleryItems } from '@/lib/mappers/gallery.mapper'
-import { getGalleryPhotos } from '@/services/gallery.service'
+import { getFeedbackOptions, getGalleryLocations, getGalleryPhotos } from '@/services/gallery.service'
 import { enquiryService } from '@/services/enquiry.service'
+import { getReviews } from '@/services/review.service'
 import type { ApiGalleryPhoto } from '@/types/gallery'
 
 const original = api.defaults.adapter
@@ -110,6 +111,69 @@ describe('gallery photos from GET /gallery', () => {
     console.error = () => {}
     try {
       assert.deepEqual(await getGalleryPhotos(), { ok: false })
+    } finally {
+      console.error = originalError
+    }
+  })
+})
+
+describe('locations and activities on the gallery page', () => {
+  /** Answers GET /locations and GET /activities; a missing reply fails with 503. */
+  function mockLists(replies: Record<string, unknown[]>) {
+    api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+      const rows = replies[String(config.url)]
+      if (!rows) {
+        const response = { data: null, status: 503, statusText: '', headers: {}, config }
+        throw Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, config, response })
+      }
+      return { data: { success: true, data: rows, meta: { pagination: { page: 1, limit: 100, total: rows.length, totalPages: 1 } } }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+  }
+  const location = (slug: string, name: string, operatingStatus: string) => ({ slug, name, operatingStatus, waterTypes: [], profile: {}, hasDetailPage: true, startingPrice: null, featuredImage: null })
+
+  it('offers the admin’s operating locations and activities in the feedback form', async () => {
+    mockLists({
+      '/locations': [location('new-place', 'New Place', 'operating'), location('later', 'Later', 'coming_soon')],
+      '/activities': [{ name: 'Night Kayaking' }, { name: 'Night Kayaking' }, { name: 'x'.repeat(151) }],
+    })
+    assert.deepEqual((await getGalleryLocations()).map(({ slug }) => slug), ['new-place', 'later'])
+    assert.deepEqual(await getFeedbackOptions(), ['New Place', 'Night Kayaking', 'Academy', 'Group or corporate experience'])
+  })
+
+  it('falls back to the built-in lists when the API is unreachable', async () => {
+    mockLists({})
+    const originalError = console.error
+    console.error = () => {}
+    try {
+      assert.ok((await getGalleryLocations()).length > 0)
+      assert.ok((await getFeedbackOptions()).length > 2)
+    } finally {
+      console.error = originalError
+    }
+  })
+})
+
+describe('guest reviews', () => {
+  it('sends a review for approval to POST /reviews, without blank optional fields', async () => {
+    const seen = mock({ received: true, reference: 'REV-7K2M9-QABCD' }, 201)
+    const result = await enquiryService.review({ name: 'Asha', email: undefined, experience: 'Kayaking', rating: 5, text: 'Lovely morning paddle.', publishConsent: true })
+    assert.deepEqual(result, { ok: true, data: { reference: 'REV-7K2M9-QABCD' } })
+    assert.equal(seen[0]!.method, 'post')
+    assert.equal(seen[0]!.url, '/reviews')
+    assert.deepEqual(seen[0]!.body, { name: 'Asha', experience: 'Kayaking', rating: 5, text: 'Lovely morning paddle.', publishConsent: true })
+  })
+
+  it('lists published reviews, and reports an unreachable API as an error, not as no reviews', async () => {
+    const review = { id: 'r1', displayName: 'Asha', experience: null, rating: 4, text: 'Calm water.', submittedAt: '2027-01-01T06:00:00.000Z' }
+    const seen = mock([review])
+    assert.deepEqual(await getReviews(), { ok: true, items: [review] })
+    assert.equal(seen[0]!.url, '/reviews')
+
+    mock(null, 503)
+    const originalError = console.error
+    console.error = () => {}
+    try {
+      assert.deepEqual(await getReviews(), { ok: false })
     } finally {
       console.error = originalError
     }
