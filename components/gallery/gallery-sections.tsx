@@ -3,7 +3,7 @@ import { FeedbackForm } from '@/components/gallery/feedback-form'
 import { Suspense } from 'react'
 import { Gallery, GallerySkeleton, GalleryUnavailable } from '@/components/gallery/gallery'
 import { getFeedbackOptions, getGalleryLocations, getGalleryPhotos } from '@/services/gallery.service'
-import { ReviewList } from '@/components/gallery/review-list'
+import { ReviewCarousel, ReviewList } from '@/components/gallery/review-list'
 import { getReviews } from '@/services/review.service'
 import { LocationTile } from '@/components/locations/location-card'
 import { Eyebrow, IllustrativeLabel, focusRing } from '@/components/locations/primitives'
@@ -82,35 +82,39 @@ export function GallerySection() {
   )
 }
 
+/** The newest reviews take turns in the large card; older ones are listed below it. */
+const ROTATING_REVIEWS = 6
+
 /** Reviews the team has published (Admin → Guest reviews). No average is shown: only approved reviews are listed. */
 export async function ReviewsSection() {
-  const result = await getReviews()
+  return <ReviewsPanel result={await getReviews()} />
+}
+
+export function ReviewsPanel({ result }: { result: Awaited<ReturnType<typeof getReviews>> }) {
+  const items = result.ok ? result.items : []
+  const newest = items.slice(0, ROTATING_REVIEWS)
+  const older = items.slice(ROTATING_REVIEWS)
   return (
     <section id="reviews" className="scroll-mt-16 bg-ink px-5 py-24 text-white lg:px-8 lg:py-32" aria-labelledby="reviews-title">
       <div className="mx-auto max-w-7xl">
-        <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+        <div className="grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-center lg:gap-16">
           <div>
             <Eyebrow tone="cyan">Guest experiences</Eyebrow>
-            <h2 id="reviews-title" className="mt-3 max-w-3xl font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>The memories matter.<br /><span className="text-sand">The voices matter too.</span></RevealLines></h2>
+            <h2 id="reviews-title" className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>The memories matter.<br /><span className="text-sand">The voices matter too.</span></RevealLines></h2>
+            <p className="mt-5 max-w-md text-base leading-7 text-white/70">Sent by guests from this page and published with their permission, after our team has read them.</p>
+            <a href="#feedback" className={`mt-8 ${gold}`}>Write a review <ArrowRight className="size-4" aria-hidden /></a>
           </div>
-          <p className="max-w-md text-base leading-7 text-white/70">Sent by guests from this page and published with their permission, after our team has read them.</p>
+          {newest.length > 0 ? (
+            <Reveal className="h-full"><ReviewCarousel reviews={newest} /></Reveal>
+          ) : (
+            <Reveal className="rounded-3xl border border-white/10 bg-white/5 p-7 sm:p-10">
+              <MessageSquareQuote className="size-10 text-sand" strokeWidth={1.3} aria-hidden />
+              <p className="mt-5 font-display text-2xl font-bold tracking-tight">{result.ok ? 'Guest reviews will appear here.' : 'We couldn’t load the reviews just now.'}</p>
+              <p className="mt-2 text-sm leading-6 text-white/65">{result.ok ? 'Paddled with us already? Your words could be the first.' : 'Please try again in a moment. You can still share yours.'}</p>
+            </Reveal>
+          )}
         </div>
-
-        {result.ok && result.items.length > 0 ? (
-          <>
-            <ReviewList reviews={result.items} />
-            <a href="#feedback" className={`mt-10 ${gold}`}>Write a review <ArrowRight className="size-4" aria-hidden /></a>
-          </>
-        ) : (
-          <Reveal className="mt-12 grid gap-8 border-t border-white/15 pt-10 md:grid-cols-[auto_1fr_auto] md:items-center">
-            <MessageSquareQuote className="size-10 text-sand" strokeWidth={1.3} aria-hidden />
-            <div>
-              <p className="font-display text-2xl font-bold tracking-tight">{result.ok ? 'Guest reviews will appear here.' : 'We couldn’t load the reviews just now.'}</p>
-              <p className="mt-1 text-sm text-white/65">{result.ok ? 'Paddled with us already? Your words could be the first.' : 'Please try again in a moment. You can still share yours.'}</p>
-            </div>
-            <a href="#feedback" className={gold}>Write a review <ArrowRight className="size-4" aria-hidden /></a>
-          </Reveal>
-        )}
+        {older.length > 0 && <ReviewList reviews={older} />}
       </div>
     </section>
   )
