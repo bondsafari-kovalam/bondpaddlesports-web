@@ -6,7 +6,6 @@ import { ChevronLeft, ChevronRight, CloudOff, Compass, GraduationCap, ImageOff, 
 import { focusRing } from '@/components/locations/primitives'
 import { Ripples } from '@/components/membership/ripples'
 import { GALLERY_CATEGORIES, LAYOUT_PREVIEW_ITEMS, type GalleryCategoryId, type GalleryItem } from '@/lib/gallery'
-import { locations } from '@/lib/locations'
 
 const icons: Record<GalleryCategoryId, LucideIcon> = { kayaking: Waves, canoeing: Mountain, sup: Compass, locations: MapPin, academy: GraduationCap, groups: Users }
 const categoryLabel = (id: GalleryCategoryId) => GALLERY_CATEGORIES.find((c) => c.id === id)?.label ?? id
@@ -57,10 +56,10 @@ function Tile({ item, large = false }: { item: GalleryItem; large?: boolean }) {
   )
 }
 
-function Lightbox({ items, index, onIndex, onClose }: { items: GalleryItem[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
+function Lightbox({ items, locationNames, index, onIndex, onClose }: { items: GalleryItem[]; locationNames: Record<string, string>; index: number; onIndex: (i: number) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const item = items[index]
-  const location = item.locationSlug ? locations.find((l) => l.slug === item.locationSlug) : undefined
+  const locationName = item.locationSlug ? locationNames[item.locationSlug] : undefined
   const prev = useCallback(() => onIndex((index - 1 + items.length) % items.length), [index, items.length, onIndex])
   const next = useCallback(() => onIndex((index + 1) % items.length), [index, items.length, onIndex])
 
@@ -91,7 +90,7 @@ function Lightbox({ items, index, onIndex, onClose }: { items: GalleryItem[]; in
           <div>
             <p className="font-display text-lg font-bold">{item.caption}</p>
             {item.description && <p className="mt-1 max-w-2xl text-sm leading-6 text-white/80">{item.description}</p>}
-            <p className="mt-1 text-xs text-white/60">{[categoryLabel(item.category), location?.name, item.dateLabel].filter(Boolean).join(' · ')}{!item.src && ' · Layout preview'}</p>
+            <p className="mt-1 text-xs text-white/60">{[categoryLabel(item.category), locationName, item.dateLabel].filter(Boolean).join(' · ')}{!item.src && ' · Layout preview'}</p>
           </div>
           <div className="flex shrink-0 gap-2">
             <button type="button" onClick={prev} className={`flex size-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 ${focusRing}`} aria-label="Previous image"><ChevronLeft className="size-5" /></button>
@@ -139,8 +138,8 @@ export function GallerySkeleton() {
   )
 }
 
-/** Published photos from the API, in the order set in Admin → Gallery. */
-export function Gallery({ items }: { items: GalleryItem[] }) {
+/** Published photos from the API, in the order set in Admin → Gallery. `locationNames`: location names by slug. */
+export function Gallery({ items, locationNames }: { items: GalleryItem[]; locationNames: Record<string, string> }) {
   const [preview, setPreview] = useState(false)
   const [filter, setFilter] = useState<'all' | GalleryCategoryId>('all')
   const [open, setOpen] = useState<number | null>(null)
@@ -221,7 +220,7 @@ export function Gallery({ items }: { items: GalleryItem[] }) {
         </ul>
       )}
 
-      {open !== null && shown[open] && <Lightbox items={shown} index={open} onIndex={setOpen} onClose={close} />}
+      {open !== null && shown[open] && <Lightbox items={shown} locationNames={locationNames} index={open} onIndex={setOpen} onClose={close} />}
     </div>
   )
 }

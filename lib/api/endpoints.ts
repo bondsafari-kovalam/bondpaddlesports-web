@@ -67,6 +67,11 @@ export const endpoints = {
   gallery: {
     list: () => '/gallery',
   },
+  /** Guest reviews: GET lists the published ones, POST sends one for approval (Admin → Guest reviews). */
+  reviews: {
+    list: () => '/reviews',
+    submit: () => '/reviews',
+  },
   /** Anonymous form submissions; each answers 201 `{ received, reference }`. */
   enquiries: {
     /** Contact page form; goes to Admin → Enquiries as "Contact". */
