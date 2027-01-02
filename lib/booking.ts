@@ -9,6 +9,7 @@
  */
 
 import { activitiesAt } from '@/lib/activities'
+import { toSessionOptions, type SessionOption } from '@/lib/booking-options'
 import type { ApiSession } from '@/types/session'
 export { BOOKING_ENGINE_CONNECTED } from '@/lib/booking-config'
 
@@ -26,6 +27,8 @@ export type Session = {
   /** Per person, exact minor units (paise) as a string */
   priceMinor?: string
   currency?: string
+  /** Set when the activity is booked by option (`priceMinor` is then the lowest option price). */
+  options?: SessionOption[]
 }
 
 export type AddOn = { id: string; name: string; price: number }
@@ -66,6 +69,7 @@ export function getAvailability(locationSlug: string, date: string, pricePerPart
 
 /** A bookable session from GET /sessions, in the shape the booking flow shows. */
 export function toLiveSession(session: ApiSession): Session {
+  const options = toSessionOptions(session)
   return {
     id: session.id,
     label: `${session.localStartTime}–${session.localEndTime}`,
@@ -77,6 +81,7 @@ export function toLiveSession(session: ApiSession): Session {
     maxPerBooking: Math.min(session.maxPerBooking, session.remainingSeats),
     priceMinor: session.price.amountMinor,
     currency: session.price.currency,
+    ...(options ? { options } : {}),
   }
 }
 

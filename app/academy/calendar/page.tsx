@@ -25,7 +25,7 @@ export default async function CalendarPage() {
         soft
         eyebrow="Course calendar"
         title={<>Plan your <span className="text-sand">next course.</span></>}
-        description="Browse Academy course dates by month, category and location. Only confirmed dates appear here."
+        description="See when and where each Academy course runs, what it costs and how many places are left."
         breadcrumb={[{ label: 'Home', href: '/' }, { label: 'Academy', href: '/academy' }, { label: 'Calendar' }]}
       />
       <section className="mx-auto max-w-7xl px-5 py-12 lg:px-8 lg:py-16"><CourseCalendar sessions={sessions} courses={courses} categories={categories} /></section>

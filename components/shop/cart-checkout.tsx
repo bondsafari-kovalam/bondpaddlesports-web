@@ -10,6 +10,7 @@ import { GSTIN } from '@/components/shop/shop-forms'
 import { focusRing } from '@/components/locations/primitives'
 import { COLLECTION_POINTS, DEMO_CHARGES, HYGIENE_POLICY, INDIAN_STATES, formatINR, productHref } from '@/lib/shop'
 import { createOrder, getOrder, getOrders, type Order, type OrderStatus } from '@/lib/shop-service'
+import Link from 'next/link'
 
 const INDIAN_PHONE = /^(\+91[\s-]?)?[6-9]\d{9}$/
 const PIN = /^[1-9]\d{5}$/
@@ -78,7 +79,7 @@ function EmptyCart() {
       <ShoppingBag className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
       <h2 className="mt-4 font-display text-2xl font-bold">Your cart is empty</h2>
       <p className="mt-2 text-sm text-slate">Find something for your next time on the water.</p>
-      <a href="/shop" className={`mt-6 ${primaryButton}`}>Shop now</a>
+      <Link href="/shop" className={`mt-6 ${primaryButton}`}>Shop now</Link>
     </div>
   )
 }
@@ -92,7 +93,7 @@ export function CartView() {
     <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
       <div>
         <ul className="divide-y divide-mist rounded-3xl bg-white px-5 ring-1 ring-ink/5 sm:px-6">{lines.map((line) => <CartItemRow key={line.key} line={line} />)}</ul>
-        <a href="/shop" className={`mt-4 inline-flex min-h-11 items-center text-sm font-bold text-teal ${focusRing}`}><ArrowLeft className="mr-1 size-4" aria-hidden />Continue shopping</a>
+        <Link href="/shop" className={`mt-4 inline-flex min-h-11 items-center text-sm font-bold text-teal ${focusRing}`}><ArrowLeft className="mr-1 size-4" aria-hidden />Continue shopping</Link>
         {lines.some((line) => line.product.bookingAddOnEligible) && (
           <p className="mt-4 flex gap-2 rounded-2xl bg-mist p-4 text-sm text-slate-strong"><CalendarCheck className="size-5 shrink-0 text-teal" aria-hidden />Some items can be added to a paddle booking for collection at the jetty. This will be offered here once booking-linked purchases are connected; for now they’re a separate order.</p>
         )}
@@ -275,7 +276,7 @@ export function OrderStatusView({ order, state }: { order?: Order; state: keyof 
       <div className="flex flex-wrap gap-3">
         {(state === 'payment-failed' || state === 'not-connected') && <a href="/checkout" className={primaryButton}>Try again</a>}
         {order && <a href={`/account/orders/${order.reference}`} className={`inline-flex min-h-12 items-center rounded-2xl border border-ink/20 px-6 text-sm font-bold ${focusRing}`}>View order</a>}
-        <a href="/shop" className={`inline-flex min-h-12 items-center rounded-2xl border border-ink/20 px-6 text-sm font-bold ${focusRing}`}>Continue shopping</a>
+        <Link href="/shop" className={`inline-flex min-h-12 items-center rounded-2xl border border-ink/20 px-6 text-sm font-bold ${focusRing}`}>Continue shopping</Link>
       </div>
     </div>
   )
@@ -286,6 +287,7 @@ export function ConfirmationView() {
   const [state, setState] = useState<{ order?: Order; view: keyof typeof statusView } | null>(null)
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get('ref')
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount (window, storage, URL or today’s date) so server and browser render the same HTML
     if (!ref) return setState({ view: 'not-connected' })
     getOrder(ref).then((r) => setState(r.ok ? { order: r.data, view: r.data.status } : { view: r.reason === 'not-connected' ? 'not-connected' : 'error' }))
   }, [])
@@ -311,6 +313,6 @@ export function OrdersView({ reference }: { reference?: string }) {
     )
   }
   const shown = reference ? orders.filter((o) => o.reference === reference) : orders
-  if (!shown.length) return <p className="rounded-3xl bg-white p-6 text-sm">{reference ? 'Order not found.' : 'You haven’t placed any orders yet.'} <a href="/shop" className="font-bold text-teal">Shop now</a></p>
+  if (!shown.length) return <p className="rounded-3xl bg-white p-6 text-sm">{reference ? 'Order not found.' : 'You haven’t placed any orders yet.'} <Link href="/shop" className="font-bold text-teal">Shop now</Link></p>
   return <div className="space-y-4">{shown.map((order) => <OrderStatusView key={order.reference} order={order} state={order.status} />)}</div>
 }

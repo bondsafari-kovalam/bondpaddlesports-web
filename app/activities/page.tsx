@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { ActivitiesExplorer } from '@/components/activities/activities-explorer'
+import { SchoolsSection } from '@/components/activities/schools-section'
 import { ActivityFinalCTA } from '@/components/activities/activity-detail'
 import { NotifyMeProvider } from '@/components/locations/notify-me'
 import { SiteFooter } from '@/components/site/site-footer'
@@ -37,6 +38,7 @@ export default async function ActivitiesPage() {
         <main className="min-h-screen overflow-x-clip bg-paper text-ink">
           <SiteHeader />
           <ActivitiesExplorer />
+          <SchoolsSection />
           <ActivityFinalCTA bookHref="/locations" />
           <SiteFooter />
         </main>

@@ -122,6 +122,7 @@ export function BookingManage({ reference }: { reference: string }) {
       window.history.replaceState(null, '', url)
     }
     const saved = readBookingToken(reference)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the access token lives in localStorage, which only exists after mount
     setToken(saved)
     if (!saved) {
       setLoad({ status: 'no-access' })
@@ -316,6 +317,7 @@ function BookingCard({ booking, cancelling, onCancel }: { booking: GuestBooking;
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
   const status = STATUS[booking.status]
+  // eslint-disable-next-line react-hooks/purity -- whether the session has started is re-read on each render; the API refuses a late cancellation anyway
   const started = booking.session.startsAt ? new Date(booking.session.startsAt).getTime() <= Date.now() : false
   const cancellable = booking.status === 'pending_payment' || (booking.status === 'confirmed' && !started)
   const { amounts } = booking
@@ -336,7 +338,14 @@ function BookingCard({ booking, cancelling, onCancel }: { booking: GuestBooking;
         <li className="flex items-center gap-2"><Users className="size-4 shrink-0 text-teal" aria-hidden />{booking.seats} {booking.seats === 1 ? 'person' : 'people'}</li>
       </ul>
       <dl className="mt-5 grid gap-1.5 border-t border-line pt-4 text-sm">
-        <div className="flex justify-between"><dt className="text-slate-strong">{formatMinor(amounts.unitPriceMinor, amounts.currency)} × {booking.seats}</dt><dd className="font-bold">{formatMinor(amounts.totalMinor, amounts.currency)}</dd></div>
+        {booking.items?.length ? (
+          <>
+            {booking.items.map((item) => <div key={item.optionId} className="flex justify-between gap-3"><dt className="text-slate-strong">{item.quantity} × {item.name}</dt><dd>{formatMinor(item.totalMinor, amounts.currency)}</dd></div>)}
+            <div className="flex justify-between"><dt className="text-slate-strong">Total</dt><dd className="font-bold">{formatMinor(amounts.totalMinor, amounts.currency)}</dd></div>
+          </>
+        ) : (
+          <div className="flex justify-between"><dt className="text-slate-strong">{formatMinor(amounts.unitPriceMinor, amounts.currency)} × {booking.seats}</dt><dd className="font-bold">{formatMinor(amounts.totalMinor, amounts.currency)}</dd></div>
+        )}
         <div className="flex justify-between"><dt className="text-slate-strong">Paid · {PAYMENT[booking.paymentStatus]}</dt><dd>{formatMinor(amounts.amountPaidMinor, amounts.currency)}</dd></div>
         {BigInt(amounts.refundedMinor) > BigInt(0) && <div className="flex justify-between"><dt className="text-slate-strong">Refunded</dt><dd>{formatMinor(amounts.refundedMinor, amounts.currency)}</dd></div>}
         {booking.status === 'confirmed' && BigInt(amounts.balanceMinor) > BigInt(0) && <div className="flex justify-between"><dt className="text-slate-strong">Balance on the day</dt><dd>{formatMinor(amounts.balanceMinor, amounts.currency)}</dd></div>}

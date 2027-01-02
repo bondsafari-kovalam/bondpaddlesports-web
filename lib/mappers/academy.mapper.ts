@@ -90,6 +90,9 @@ function toFaqs(faqs: ApiAcademyCourse['details']['faqs']): Faq[] {
   })
 }
 
+/** One entry per line in the admin panel, where people also paste "- item" lists: the page draws its own marks. */
+const plainList = (items: string[] | undefined) => list(items?.map((item) => item.replace(/^\s*[-•*]\s+/, '')))
+
 export function toCourseCategory(api: ApiAcademyCategory): CourseCategory {
   return { id: api.slug, name: text(api.name) ?? api.slug, summary: text(api.summary) ?? '' }
 }
@@ -130,6 +133,8 @@ export function toCourse(api: ApiAcademyCourse): Course {
     entryRequirements: text(details.entryRequirements),
     assessment: text(details.assessment),
     outcomeScope: text(details.outcomeScope),
+    learningOutcomes: plainList(details.learningOutcomes),
+    placementOpportunities: plainList(details.placementOpportunities),
     equipment: list(details.equipment),
     inclusions: list(details.inclusions),
     membershipFee: text(details.membershipFee),

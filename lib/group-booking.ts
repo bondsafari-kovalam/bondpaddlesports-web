@@ -7,9 +7,10 @@
  */
 
 import type { Availability, Session } from '@/lib/booking'
+import { optionsError } from '@/lib/booking-options'
 import type { LocationImage } from '@/lib/locations'
 import { toE164 } from '@/lib/phone'
-import type { PaymentOption } from '@/types/booking'
+import type { OptionItem, PaymentOption } from '@/types/booking'
 
 /** An activity or location slug as the API writes them (lowercase words joined by hyphens). */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -30,6 +31,9 @@ export type GroupActivityOption = {
   minPeople?: number
   maxPeople?: number
   minimumAge?: number
+  /** Sold in booking options (single / double kayak…), chosen per session; `optionsFrom` is the lowest price. */
+  hasOptions?: boolean
+  optionsFrom?: number
 }
 
 /** How many of a group of `groupSize` can join `option`: its people limits, never more than the group. */
@@ -38,8 +42,14 @@ export function pickLimits(option: Pick<GroupActivityOption, 'minPeople' | 'maxP
   return { min: Math.min(Math.max(1, option?.minPeople ?? 1), max), max }
 }
 
-/** An activity in the booking: how many of the group join it, and their preferred session ('' = no preference). */
-export type ActivityPick = { slug: string; people: number; sessionId: string }
+/**
+ * An activity in the booking: how many of the group join it, and their preferred session ('' = no preference).
+ * `items`: the booking options chosen, for an activity sold that way; `people` then follows from them.
+ */
+export type ActivityPick = { slug: string; people: number; sessionId: string; items?: OptionItem[] }
+
+/** Places one booking may take in a session: what is left, within the session's limit per booking. */
+export const placesPerBooking = (session: Pick<Session, 'seatsRemaining' | 'maxPerBooking'>) => Math.min(session.seatsRemaining, session.maxPerBooking ?? session.seatsRemaining)
 
 export type LeadBooker = { name: string; phone: string; email: string }
 
@@ -63,8 +73,8 @@ export const BOOKING_STEPS: { id: BookingStep; label: string }[] = [
   { id: 'book', label: 'Activities & book' },
 ]
 
-/** A smaller group can't have more people in an activity than are coming. */
-export const fitPicks = (picks: ActivityPick[], people: number) => picks.map((pick) => ({ ...pick, people: Math.min(pick.people, people) }))
+/** A smaller group can't have more people in an activity than are coming. Chosen options stay for the guest to correct. */
+export const fitPicks = (picks: ActivityPick[], people: number) => picks.map((pick) => (pick.items?.length ? pick : { ...pick, people: Math.min(pick.people, people) }))
 
 export type QuoteLine = { pick: ActivityPick; option: GroupActivityOption; amount: number }
 
@@ -100,7 +110,7 @@ export function quoteBooking(picks: ActivityPick[], options: GroupActivityOption
 
 export type BookingErrors = Record<string, string>
 
-export const pickField = (slug: string, field: 'people' | 'session') => `${slug}-${field}`
+export const pickField = (slug: string, field: 'people' | 'session' | 'options') => `${slug}-${field}`
 
 const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 const isPhone = (value: string) => /^\+?[\d\s-]{10,16}$/.test(value)
@@ -139,6 +149,8 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
     else if (new Set(draft.picks.map((pick) => pick.slug)).size !== draft.picks.length) errors.activities = 'Each activity can be added once.'
     for (const pick of draft.picks) {
       const option = context.options.find((item) => item.slug === pick.slug)
+      // Chosen options say how many places are taken; they are checked against the session below.
+      if (pick.items?.length) continue
       const field = pickField(pick.slug, 'people')
       const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
       if (!Number.isInteger(pick.people) || pick.people < 1 || pick.people > draft.people) errors[field] = `Choose between 1 and ${people(draft.people)}.`
@@ -154,6 +166,11 @@ export function validateStep(step: BookingStep, draft: BookingDraft, context: { 
       }
       const session = context.sessions.find((item) => item.id === pick.sessionId && (!context.live || item.activitySlug === pick.slug))
       if (!session) errors[field] = 'This time isn’t available on this date. Choose another.'
+      else if (session.options) {
+        const minPlaces = Math.max(session.minPerBooking ?? 1, context.options.find((item) => item.slug === pick.slug)?.minPeople ?? 1)
+        const problem = optionsError(pick.items ?? [], { options: session.options, group: draft.people, places: placesPerBooking(session), minPlaces })
+        if (problem) errors[pickField(pick.slug, 'options')] = problem
+      } else if (pick.items?.length) errors[field] = 'This activity has changed. Choose the time again.'
       else if (session.seatsRemaining < pick.people) errors[field] = `Only ${session.seatsRemaining} places left at this time. Choose another time.`
       else if (session.minPerBooking !== undefined && pick.people < session.minPerBooking) errors[field] = `This time needs at least ${session.minPerBooking} people per booking.`
       else if (session.maxPerBooking !== undefined && pick.people > session.maxPerBooking) errors[field] = `This time takes at most ${session.maxPerBooking} people per booking.`

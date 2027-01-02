@@ -75,6 +75,9 @@ export type Course = {
   entryRequirements?: string
   assessment?: string
   outcomeScope?: string
+  learningOutcomes?: string[]
+  /** Shown on the course page. */
+  placementOpportunities?: string[]
   equipment?: string[]
   inclusions?: string[]
   tutorIds?: string[]
@@ -130,12 +133,10 @@ export const courses: Course[] = [
     { slug: 'coach', name: 'Coach', level: 'Coach', summary: 'Coach training for paddlesport.', price: 83000 },
     { slug: 'white-water-safety', name: 'White Water Safety', level: 'Safety', discipline: 'White water', summary: 'Safety training for white water.', price: 28000 },
   ]),
-  ...seed('programmes', 'dates-coming-soon', true, [
-    { slug: 'bond-paddle-guide-programme', name: 'Bond Paddle Guide Programme', level: 'Programme', summary: 'Bond’s professional guide-training programme.', price: 136000, featured: true, enquiryHref: '/academy/careers' },
-  ]),
+  // The guide programme has no built-in entry: its fee and details are only ever shown from the admin panel.
   ...seed('programmes', 'enquiry', false, [
     { slug: 'pathway-bundles', name: 'Pathway bundles', level: 'Programme', summary: 'Combine courses along your pathway.' },
-    { slug: 'schools-paddle-year', name: 'Schools Paddle Year', level: 'Programme', summary: 'A structured paddling programme for schools and colleges.', enquiryHref: '/academy/schools', groupEnrolment: true },
+    { slug: 'schools-paddle-year', name: 'Schools Paddle Year', level: 'Programme', summary: 'A structured paddling programme for schools and colleges.', enquiryHref: '/activities#schools', groupEnrolment: true },
     { slug: 'private-coaching', name: 'Private coaching', level: 'Programme', summary: 'One-to-one or small-group coaching.' },
   ]),
 ]
@@ -143,6 +144,14 @@ export const courses: Course[] = [
 export function getCourse(slug: string) {
   return courses.find((course) => course.slug === slug)
 }
+
+/** The enquiry page that makes a course a career programme, set in the admin panel. */
+export const CAREERS_PATH = '/academy/careers'
+
+export const isCareerProgramme = (course: Course) => course.enquiryHref?.split(/[?#]/)[0].replace(/\/$/, '') === CAREERS_PATH
+
+/** The courses listed on the Careers page, in catalogue order. */
+export const careerProgrammes = (list: Course[]) => list.filter(isCareerProgramme)
 
 export function courseHref(course: Course) {
   return `/academy/courses/${course.slug}`
@@ -173,16 +182,37 @@ export function formatRupees(amount: number) {
 
 // Qualification pathway --------------------------------------------------------------------------
 
-export type PathwayStage = { id: string; label: string; text: string; level?: QualificationLevel; href: string }
+/** `levelId`: the matching entry under "Qualification levels" on the pathway page. */
+export type PathwayStage = { id: string; label: string; text: string; level?: QualificationLevel; levelId: string }
 
 export const PATHWAY_STAGES: PathwayStage[] = [
-  { id: 'try', label: 'Try', text: 'Get on the water for the first time.', level: 'Personal award', href: '/academy/courses?category=start-paddling' },
-  { id: 'learn', label: 'Learn', text: 'Build personal skills and confidence.', level: 'Personal award', href: '/academy/courses?category=start-paddling' },
-  { id: 'qualify', label: 'Qualify', text: 'Train to teach paddlesport.', level: 'Instructor', href: '/academy/courses?level=Instructor' },
-  { id: 'lead', label: 'Lead', text: 'Take responsibility for groups on the water.', level: 'Leader', href: '/academy/courses?level=Leader' },
-  { id: 'coach', label: 'Coach', text: 'Develop other paddlers.', level: 'Coach', href: '/academy/courses?level=Coach' },
-  { id: 'tutor', label: 'Tutor', text: 'Help train the next generation of paddlesport professionals.', href: '/academy/qualification-pathway#tutor' },
+  { id: 'try', label: 'Try', text: 'Get on the water for the first time.', level: 'Personal award', levelId: 'personal-awards' },
+  { id: 'learn', label: 'Learn', text: 'Build personal skills and confidence.', level: 'Personal award', levelId: 'personal-awards' },
+  { id: 'qualify', label: 'Qualify', text: 'Train to teach paddlesport.', level: 'Instructor', levelId: 'instructor' },
+  { id: 'lead', label: 'Lead', text: 'Take responsibility for groups on the water.', level: 'Leader', levelId: 'leader' },
+  { id: 'coach', label: 'Coach', text: 'Develop other paddlers.', level: 'Coach', levelId: 'coach' },
+  { id: 'tutor', label: 'Tutor', text: 'Help train the next generation of paddlesport professionals.', levelId: 'tutor' },
 ]
+
+export type PathwayStep = { id: string; label: string; text: string; note: string; action: string; href: string }
+
+/** Each stage with its published courses: it links to them, or to the level's details while it has none. */
+export function pathwaySteps(courses: Course[]): PathwayStep[] {
+  return PATHWAY_STAGES.map(({ id, label, text, level, levelId }) => {
+    const offered = level ? courses.filter((course) => course.level === level) : []
+    if (!offered.length) return { id, label, text, note: level ? 'Courses coming soon' : 'Not offered yet', action: 'About this level', href: `/academy/qualification-pathway#${levelId}` }
+    const prices = offered.flatMap((course) => course.price ?? [])
+    const count = `${offered.length} ${offered.length === 1 ? 'course' : 'courses'}`
+    return {
+      id,
+      label,
+      text,
+      note: prices.length ? `${count} · from ${formatRupees(Math.min(...prices))}` : count,
+      action: offered.length === 1 ? 'View course' : 'View courses',
+      href: offered.length === 1 ? courseHref(offered[0]) : `/academy/courses?level=${encodeURIComponent(level!)}`,
+    }
+  })
+}
 
 export type QualificationLevelInfo = {
   id: string

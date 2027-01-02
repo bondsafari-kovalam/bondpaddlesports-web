@@ -40,12 +40,30 @@ export type Offering = {
   availability?: OfferingAvailability
 }
 
+/** One form an activity is sold in, e.g. "Double Kayak". Prices in rupees. */
+export type ActivityOption = {
+  id: string
+  name: string
+  description?: string
+  durationMinutes?: number
+  /** People one unit takes. */
+  size: number
+  /** Fewest people that can book it. */
+  minimumPeople: number
+  /** The price is for each person, not for the whole unit. */
+  perPerson: boolean
+  peakPrice?: number
+  offPeakPrice?: number
+}
+
 export type Faq = { question: string; answer?: string }
 
 export type Activity = {
   slug: string
   name: string
   category: ActivityCategory
+  /** The admin panel's "Activity type" in words, e.g. "Stand up paddling"; the built-in activities have none. */
+  type?: string
   /** Free-form tags let admins add experiences such as sunset SUP yoga without a new layout. */
   tags: string[]
   summary: string
@@ -64,6 +82,8 @@ export type Activity = {
   skillLevel?: 'Beginner' | 'Intermediate' | 'Advanced' | 'All levels'
   minimumAge?: string
   groupSize?: string
+  /** How groups are seated or split, in the admin's words. */
+  groupNote?: string
   sessionFormat?: string
   swimmingRequirement?: string
   healthRequirement?: string
@@ -81,6 +101,8 @@ export type Activity = {
   /** Base price per person from the admin panel, used when no location price is set. */
   basePrice?: number
   priceLabel?: string
+  /** The forms it is sold in; when set, their prices replace the per-person ones. */
+  options?: ActivityOption[]
   related: string[]
   nextSteps: NextStep[]
   faqs: Faq[]
@@ -256,6 +278,22 @@ export function getActivity(slug: string) {
   return activities.find((activity) => activity.slug === slug)
 }
 
+/**
+ * Built-in pages whose activity has a different slug in the Admin Panel. Their address forwards to the admin's page
+ * (app/activities/[slug]) while that one is published; an activity published under the built-in slug itself wins.
+ */
+export const ADMIN_SLUGS: Record<string, string> = {
+  'stand-up-paddleboarding': 'stand-up-paddle-board',
+  canoeing: 'family-canoe-cruise',
+  'sunrise-paddles': 'sunrise-heritage-trail',
+  'sunset-paddles': 'golden-hour-trail',
+}
+
+/** Activities for student groups, by the admin panel's activity type (shown on the Activities page's Schools section). */
+const SCHOOL_TYPES = new Set(['School group', 'Group paddling'])
+
+export const schoolActivities = (list: Activity[]) => list.filter((activity) => activity.type && SCHOOL_TYPES.has(activity.type))
+
 export function activityHref(activity: Activity) {
   return `/activities/${activity.slug}`
 }
@@ -316,9 +354,18 @@ export function waterTypesFor(activity: Activity): WaterType[] {
   return [...new Set(offeringsFor(activity).flatMap((offering) => offering.location.waterTypes))]
 }
 
-export function startingPriceFor(activity: Activity) {
-  const prices = activity.offerings.filter((offering) => offering.source === 'confirmed' && offering.pricePerParticipant).map((offering) => offering.pricePerParticipant!)
+/** Lowest price of the activity's booking options. */
+export function lowestOptionPrice(options: ActivityOption[] | undefined) {
+  const prices = (options ?? []).flatMap((option) => [option.peakPrice, option.offPeakPrice]).filter((price): price is number => !!price)
   return prices.length ? Math.min(...prices) : undefined
+}
+
+/** "From" price: the lowest option price, else the lowest location price, else the activity's own. */
+export function startingPriceFor(activity: Activity) {
+  const fromOptions = lowestOptionPrice(activity.options)
+  if (fromOptions) return fromOptions
+  const prices = activity.offerings.filter((offering) => offering.source === 'confirmed' && offering.pricePerParticipant).map((offering) => offering.pricePerParticipant!)
+  return prices.length ? Math.min(...prices) : activity.basePrice
 }
 
 export function formatDuration(minutes: number) {

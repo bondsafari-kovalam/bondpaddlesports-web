@@ -14,6 +14,7 @@ import {
   HowItWorks,
   SchoolsSection,
 } from '@/components/groups/groups-sections'
+import { getGroupCatalogue } from '@/services/group.service'
 import { SiteFooter } from '@/components/site/site-footer'
 import { SiteHeader } from '@/components/site/site-header'
 
@@ -26,7 +27,11 @@ export const metadata: Metadata = {
   openGraph: { title: 'Groups & Corporate | Bond Safari Paddle Sports', description, url: '/groups-corporate', type: 'website' },
 }
 
-export default function GroupsCorporatePage() {
+// Activities and locations come from the admin panel; their image URLs are presigned for an hour.
+export const revalidate = 60
+
+export default async function GroupsCorporatePage() {
+  const catalogue = await getGroupCatalogue()
   return (
     <GroupEnquiryProvider>
       <main className="min-h-screen overflow-x-clip bg-paper text-ink">
@@ -36,11 +41,11 @@ export default function GroupsCorporatePage() {
         <AudienceCards />
         <CorporateSection />
         <SchoolsSection />
-        <GroupActivities />
-        <GroupLocations />
+        <GroupActivities catalogue={catalogue} />
+        <GroupLocations catalogue={catalogue} />
         <HowItWorks />
-        <EnquirySection />
-        <GroupFAQ />
+        <EnquirySection catalogue={catalogue} />
+        <GroupFAQ catalogue={catalogue} />
         <GroupsFinalCTA />
         <SiteFooter />
         <GroupsMobileBar />

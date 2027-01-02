@@ -15,23 +15,26 @@
 import type { ServiceResult } from '@/lib/academy-service'
 import { BOOKING_ENGINE_CONNECTED } from '@/lib/booking-config'
 import { saveBookingAccess } from '@/lib/booking-token'
-import type { BookingDraft } from '@/lib/group-booking'
+import type { ActivityPick, BookingDraft } from '@/lib/group-booking'
 import { toE164 } from '@/lib/phone'
 import { bookingErrorMessage, bookingService } from '@/services/booking.service'
-import type { BookingContact, PaymentOption } from '@/types/booking'
+import type { BookingContact, PaymentOption, SessionSelection } from '@/types/booking'
 
 export type LiveBookingBody =
-  | { kind: 'single'; sessionId: string; seats: number; contact: BookingContact; paymentOption: PaymentOption }
-  | { kind: 'group'; items: { sessionId: string; seats: number }[]; contact: BookingContact; paymentOption: PaymentOption }
+  | ({ kind: 'single'; contact: BookingContact; paymentOption: PaymentOption } & SessionSelection)
+  | { kind: 'group'; items: SessionSelection[]; contact: BookingContact; paymentOption: PaymentOption }
+
+/** People or, for an activity sold in options, the chosen units: the API takes exactly one of the two. */
+export const toSelection = ({ sessionId, people, items }: Pick<ActivityPick, 'sessionId' | 'people' | 'items'>): SessionSelection => (items?.length ? { sessionId, items } : { sessionId, seats: people })
 
 /** The request body for a validated draft. Throws if a pick has no session or the phone can't be read. */
 export function toLiveBookingBody(draft: BookingDraft): LiveBookingBody {
   const phone = toE164(draft.lead.phone)
   if (!phone) throw new Error('Invalid phone number')
   const contact = { name: draft.lead.name.trim(), email: draft.lead.email.trim(), phone }
-  const items = draft.picks.map((pick) => {
+  const items = draft.picks.map((pick): SessionSelection => {
     if (!pick.sessionId) throw new Error(`No session chosen for ${pick.slug}`)
-    return { sessionId: pick.sessionId, seats: pick.people }
+    return toSelection(pick)
   })
   // Only the choice is sent; the server works out what it costs.
   const paymentOption: PaymentOption = draft.paymentOption === 'full' ? 'full' : 'deposit'
@@ -49,7 +52,8 @@ export async function submitGroupBooking(body: LiveBookingBody, idempotencyKey: 
   if (!BOOKING_ENGINE_CONNECTED) return { ok: false, reason: 'not-connected', message: 'Bookings are not connected to the booking engine yet.' }
   try {
     if (body.kind === 'single') {
-      const booking = await bookingService.create({ sessionId: body.sessionId, seats: body.seats, paymentOption: body.paymentOption, contact: body.contact, termsAccepted: true }, idempotencyKey)
+      const { kind: _kind, ...booked } = body
+      const booking = await bookingService.create({ ...booked, termsAccepted: true }, idempotencyKey)
       saveBookingAccess(booking.reference, booking.accessToken)
       return { ok: true, data: { reference: booking.reference, bookings: 1 } }
     }

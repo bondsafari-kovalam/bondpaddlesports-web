@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowRight, BookOpen, CalendarX, ChevronRight, GraduationCap, Handshake, MapPin, School, Sparkles, Users, type LucideIcon } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronRight, GraduationCap, Handshake, MapPin, School, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import { AcademySubnav } from '@/components/academy/academy-nav'
 import { CourseCard, CourseStatusBadge, CourseVisual } from '@/components/academy/course-card'
 import { NotifyMeProvider } from '@/components/locations/notify-me'
@@ -11,6 +11,7 @@ import { SiteHeader } from '@/components/site/site-header'
 import { CAMPUSES, PARTNER_STATEMENT, courseHref, courseStatusLabel, formatRupees, type Course, type CourseCategory, type CourseSession } from '@/lib/academy'
 import { RevealGroup, RevealLines } from '@/components/motion/reveal'
 import type { Film } from '@/lib/media'
+import Link from 'next/link'
 
 export const goldButton = `inline-flex min-h-12 items-center justify-center rounded-full bg-sand px-7 text-sm font-semibold text-ink transition hover:bg-white ${focusRing}`
 export const ghostButton = `inline-flex min-h-12 items-center justify-center rounded-full border border-white/40 px-7 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-ink ${focusRing}`
@@ -92,7 +93,7 @@ const audiences: { icon: LucideIcon; title: string; text: string; cta: string; h
   { icon: Sparkles, title: 'Beginners', text: 'Discover paddlesport and develop confidence.', cta: 'Explore beginner courses', href: '/academy/courses?category=start-paddling' },
   { icon: GraduationCap, title: 'Aspiring Instructors', text: 'Explore training options for those interested in teaching paddlesport, subject to the relevant entry requirements.', cta: 'Explore instructor courses', href: '/academy/courses?category=become-an-instructor' },
   { icon: Users, title: 'Leaders and Coaches', text: 'Discover the available progression routes for people seeking greater responsibility on the water.', cta: 'Explore leadership & coaching', href: '/academy/courses?category=lead-and-coach' },
-  { icon: School, title: 'Schools and Groups', text: 'Explore structured paddling opportunities for schools, colleges and organised groups.', cta: 'Explore school programmes', href: '/academy/schools' },
+  { icon: School, title: 'Schools and Groups', text: 'Explore structured paddling opportunities for schools, colleges and organised groups.', cta: 'Explore school programmes', href: '/activities#schools' },
 ]
 
 export function AcademyAudienceCards() {
@@ -140,8 +141,6 @@ export function CourseCategoryCard({ category, courses: inCategory }: { category
     </article>
   )
 }
-
-export { QualificationPathway } from '@/components/academy/pathway-timeline'
 
 /** `campuses`: from the admin panel via LiveCampusCards (campus-cards.tsx); the built-in list by default. */
 export function CampusCards({ campuses = CAMPUSES }: { campuses?: typeof CAMPUSES }) {
@@ -209,7 +208,7 @@ export function formatSessionDate(date: string, withYear = false) {
 
 export type SessionItem = { session: CourseSession; course?: Course }
 
-/** Course dates as list rows: date and campus, course, price, places and status. Shared by the overview and the calendar. */
+/** Course dates as list rows: date and campus, course, price, places and status. Used on the overview. */
 export function SessionList({ items, withYear = false }: { items: SessionItem[]; withYear?: boolean }) {
   return (
     <ul className="space-y-3">
@@ -229,16 +228,6 @@ export function SessionList({ items, withYear = false }: { items: SessionItem[];
         )
       })}
     </ul>
-  )
-}
-
-export function NoDatesState({ courseName }: { courseName?: string }) {
-  return (
-    <div className="flex flex-col items-center rounded-3xl border border-dashed border-ink/15 bg-white px-6 py-14 text-center">
-      <CalendarX className="size-10 text-teal" strokeWidth={1.4} aria-hidden />
-      <h3 className="mt-4 font-display text-2xl font-bold">Upcoming course dates will be announced soon</h3>
-      <p className="mt-2 max-w-md text-sm leading-6 text-slate">{courseName ? `No dates are scheduled for ${courseName} yet.` : 'No Academy course dates have been published yet.'} Register your interest and we’ll let you know when enrolment opens.</p>
-    </div>
   )
 }
 
@@ -266,7 +255,7 @@ export function AcademyFinalCTA() {
           <h2 className="mt-3 max-w-2xl font-display text-4xl font-black tracking-tight sm:text-6xl"><RevealLines>Ready to take<br />your next step?</RevealLines></h2>
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href="/academy/courses" className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-7 text-sm font-semibold text-white transition hover:bg-ink-soft ${focusRing}`}>Explore courses <ArrowRight className="size-4" aria-hidden /></a>
+          <Link href="/academy/courses" className={`inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-7 text-sm font-semibold text-white transition hover:bg-ink-soft ${focusRing}`}>Explore courses <ArrowRight className="size-4" aria-hidden /></Link>
           <a href="/academy/qualification-pathway" className={`inline-flex min-h-12 items-center rounded-full border border-ink/30 px-7 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Find your pathway</a>
           <a href="/academy#contact" className={`inline-flex min-h-12 items-center rounded-full border border-ink/30 px-7 text-sm font-semibold transition hover:border-ink ${focusRing}`}>Contact the Academy</a>
         </div>

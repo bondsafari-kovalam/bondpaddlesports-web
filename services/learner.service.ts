@@ -131,10 +131,10 @@ export function fieldErrors(error: unknown): Record<string, string> {
 export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
 
 /** A message a learner can act on, for any failed learner call. */
-export function learnerErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+export function learnerErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.', service = 'the Academy service'): string {
   if (!(error instanceof ApiError)) return fallback
   if (error.status === 429) return error.retryAfter ? `Too many attempts. Please wait ${Math.ceil(error.retryAfter / 60)} minute(s) and try again.` : 'Too many attempts. Please wait a few minutes and try again.'
-  if (error.status === 502 || error.status === 504 || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK') return 'We couldn’t reach the Academy service. Check your connection and try again.'
+  if (error.status === 502 || error.status === 504 || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK') return `We couldn’t reach ${service}. Check your connection and try again.`
   if (error.status && error.status >= 500 && error.code !== 'PAYMENTS_NOT_CONFIGURED') return fallback
   return error.message || fallback
 }

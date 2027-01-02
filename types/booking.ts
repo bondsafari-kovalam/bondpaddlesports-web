@@ -15,10 +15,25 @@ export type BookingContact = {
  */
 export type PaymentOption = 'deposit' | 'full'
 
+/** Units of one booking option of the activity, e.g. two double kayaks. */
+export type OptionItem = { optionId: string; quantity: number }
+
+/** What is booked in one session: `seats` people or, when the activity has booking options, `items`. Never both. */
+export type SessionSelection = { sessionId: string } & ({ seats: number; items?: undefined } | { items: OptionItem[]; seats?: undefined })
+
+/** A chosen booking option as the server priced it (quotes and bookings). */
+export type PricedOption = OptionItem & {
+  name: string
+  participants: number
+  pricingUnit: 'per_unit' | 'per_person'
+  unitPriceMinor: string
+  subtotalMinor: string
+  taxMinor: string
+  totalMinor: string
+}
+
 /** POST /bookings. Amounts are never sent: the server prices the booking. Needs an `Idempotency-Key` header. */
-export type CreateBookingBody = {
-  sessionId: string
-  seats: number
+export type CreateBookingBody = SessionSelection & {
   /** Default on the server: 'deposit'. */
   paymentOption?: PaymentOption
   contact: BookingContact
@@ -28,7 +43,7 @@ export type CreateBookingBody = {
 
 /** POST /bookings/group: one booking per item, all or nothing, one contact and one access token. */
 export type CreateGroupBody = {
-  items: { sessionId: string; seats: number }[]
+  items: SessionSelection[]
   contact: BookingContact
   /** One choice for the whole group, paid with one Razorpay order. Default on the server: 'deposit'. */
   paymentOption?: PaymentOption
@@ -45,6 +60,8 @@ export type GuestBooking = {
   holdExpiresAt: string
   holdActive: boolean
   seats: number
+  /** Booking options as booked; empty (or absent from an older API) = booked per person. */
+  items?: PricedOption[]
   session: { id: string; startsAt: string | null; endsAt: string | null }
   activity: { name: string | null; slug: string | null }
   location: { name: string | null; slug: string | null; timezone: string | null }
@@ -132,15 +149,11 @@ export type VerifyResult = {
 }
 
 /** Request body of POST /bookings/quote. */
-export type QuoteRequest = {
-  /** UUID of a session from GET /sessions */
-  sessionId: string
-  /** Participants; must sit within the session's min/max per booking and its remaining seats. */
-  seats: number
-}
+export type QuoteRequest = SessionSelection
 
 export type DepositRuleType = 'percentage' | 'fixed_per_booking' | 'fixed_per_person' | 'full'
 export type PriceSource = 'activity' | 'location_activity' | 'session'
+export type OptionPriceSource = 'session_option' | 'session' | 'location_option' | 'option'
 
 /**
  * POST /bookings/quote: the server's own price for a party on one session. Persists nothing and holds no seats.
@@ -149,11 +162,16 @@ export type PriceSource = 'activity' | 'location_activity' | 'session'
 export type ApiQuote = {
   sessionId: string
   currency: string
-  priceUnit: 'per_person'
+  /** `per_option` = several booking options, each with its own price in `items` (`unitPriceMinor` is then "0"). */
+  priceUnit: 'per_person' | 'per_unit' | 'per_option'
   unitPriceMinor: string
   /** session override → location offering → activity base price */
-  priceSource: PriceSource
+  priceSource: PriceSource | OptionPriceSource
   participants: number
+  /** Empty (or absent from an older API) when the activity is booked per person. */
+  items?: PricedOption[]
+  /** GST included in `totalMinor`. */
+  taxMinor?: string
   totalMinor: string
   depositMinor: string
   balanceMinor: string
@@ -161,4 +179,20 @@ export type ApiQuote = {
   /** How long seats are held once a booking is started, before payment. */
   holdMinutes: number
   limits: { min: number; max: number }
+}
+
+/** GET /bookings/cancellation-policy (B-005). Charges are basis points of the activity fee by calendar days before. */
+export interface PublicCancellationPolicy {
+  active: boolean
+  version: string
+  source: { cancellationPolicyUrl: string; refundPolicyUrl: string; lastUpdated: string }
+  /** Null while the policy is not active. */
+  onlineCancellation: boolean | null
+  charges: { minDaysBefore: number; chargeBasisPoints: number }[]
+  noShowChargeBasisPoints: number
+  trainingNonRefundableOnceCommenced: boolean
+  operationalCancellation: string
+  rescheduling: string
+  refundRequiresApproval: boolean
+  refundProcessingBusinessDays: { min: number; max: number }
 }

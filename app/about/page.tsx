@@ -26,6 +26,9 @@ export const metadata: Metadata = {
   openGraph: { title: 'About Bond Safari Paddle Sports', description, url: '/about', type: 'website' },
 }
 
+// Activities, locations, membership plans and the Academy pathway come from the admin panel.
+export const revalidate = 60
+
 export default function AboutPage() {
   return (
     <NotifyMeProvider>

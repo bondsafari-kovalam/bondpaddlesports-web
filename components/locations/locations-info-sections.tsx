@@ -7,15 +7,15 @@ import { ROUTES } from '@/lib/site'
 export function LocationsInfoSections() {
   return (
     <>
-      <section className="border-t border-line px-5 py-28 lg:px-8 lg:py-40" aria-label="Kerala by paddle">
-        <div className="mx-auto max-w-6xl">
+      <section className="border-t border-line px-5 py-20 lg:px-8 lg:py-24" aria-label="Kerala by paddle">
+        <div className="mx-auto max-w-[76rem]">
           <p className="mb-8 text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Kerala by paddle</p>
           <ScrollRevealText className="font-display text-3xl font-semibold leading-[1.2] tracking-tight sm:text-5xl lg:text-6xl" text="A paddle sets the pace of the day. Each Bond Safari location is a different way to meet Kerala’s water: quietly, at your own rhythm, with a guide alongside." />
         </div>
       </section>
 
-      <div className="px-5 pb-24 lg:px-8 lg:pb-32">
-        <section className="mx-auto grid max-w-7xl gap-px overflow-hidden rounded-3xl bg-line lg:grid-cols-2">
+      <div className="px-5 pb-16 lg:px-8 lg:pb-20">
+        <section className="mx-auto grid max-w-[76rem] gap-px overflow-hidden rounded-3xl bg-line lg:grid-cols-2">
           <Reveal className="group bg-paper-bright p-8 sm:p-12">
             <ShieldCheck className="size-8 text-teal" strokeWidth={1.4} aria-hidden />
             <h2 className="mt-12 font-display text-3xl font-black tracking-tight">Safety & responsible tourism</h2>
@@ -31,8 +31,8 @@ export function LocationsInfoSections() {
         </section>
       </div>
 
-      <section className="bg-sand px-5 py-20 text-ink lg:px-8 lg:py-24">
-        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-8 lg:flex-row lg:items-end">
+      <section className="bg-sand px-5 py-16 text-ink lg:px-8 lg:py-20">
+        <div className="mx-auto flex max-w-[76rem] flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-ink/60">Ready when you are</p>
             <h2 className="mt-3 max-w-2xl font-display text-4xl font-black tracking-tight sm:text-6xl"><RevealLines>Your next paddle<br />starts here.</RevealLines></h2>

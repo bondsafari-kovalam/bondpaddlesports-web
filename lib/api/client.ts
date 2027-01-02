@@ -9,9 +9,19 @@ import type { ApiErrorBody } from '@/types/api'
  */
 const baseURL = (process.env.BOND_API_URL ?? process.env.NEXT_PUBLIC_BOND_API_URL ?? '').replace(/\/$/, '')
 
+/**
+ * Reads (pages, sessions, quotes) give up after 10 s: pages have fallbacks and a quote can simply be asked again.
+ * Writes (booking, payment order, verify, cancel) wait 20 s, longer than the API's own request timeout
+ * (REQUEST_TIMEOUT_MS, 15 s by default), so the guest gets the API's answer rather than a client-side guess.
+ * Nothing is retried automatically: a write is repeated only when the guest presses the button again, and every
+ * write is safe to repeat (Idempotency-Key on bookings, an open order is reused, verify and cancel are idempotent).
+ */
+export const API_TIMEOUT_MS = 10_000
+export const WRITE_TIMEOUT_MS = 20_000
+
 export const api = axios.create({
   baseURL,
-  timeout: 10_000,
+  timeout: API_TIMEOUT_MS,
   headers: { Accept: 'application/json' },
 })
 
@@ -73,6 +83,9 @@ api.interceptors.response.use(
     return Promise.reject(toApiError(error))
   },
 )
+
+/** True when the API never answered (timeout, dropped connection, offline): the request may or may not have been applied. */
+export const isNoAnswer = (error: unknown) => error instanceof ApiError && error.status === undefined
 
 /** An axios failure as an ApiError carrying the API's own code, message, details and Retry-After. */
 export function toApiError(error: AxiosError<ApiErrorBody>) {

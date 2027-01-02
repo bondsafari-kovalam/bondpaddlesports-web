@@ -5,7 +5,7 @@ import { MUZIRIS_FILMS } from '@/lib/muziris-films'
 /** The two Muziris boat tour films, side by side on desktop and stacked on phones. */
 export function MuzirisShowcase() {
   return (
-    <section id="muziris-films" aria-labelledby="muziris-films-title" className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-32">
+    <section id="muziris-films" aria-labelledby="muziris-films-title" className="mx-auto max-w-7xl px-5 py-16 lg:px-8 lg:py-20">
       <div className="max-w-2xl">
         <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Watch · Muziris heritage boat tours</p>
         <h2 id="muziris-films-title" className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Discover the<br />Muziris Experience</RevealLines></h2>

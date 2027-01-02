@@ -19,6 +19,7 @@ import { WATER_TYPES, type Location } from '@/lib/locations'
 export type ActivityFilterState = {
   query: string
   category: string
+  type: string
   location: string
   region: string
   water: string
@@ -29,7 +30,7 @@ export type ActivityFilterState = {
 
 export type SortKey = 'recommended' | 'price' | 'duration' | 'next-session'
 
-export const emptyActivityFilters: ActivityFilterState = { query: '', category: '', location: '', region: '', water: '', skill: '', duration: '', status: '' }
+export const emptyActivityFilters: ActivityFilterState = { query: '', category: '', type: '', location: '', region: '', water: '', skill: '', duration: '', status: '' }
 
 const DURATION_BANDS = [
   { value: 'short', label: 'Under 1 hour', test: (m: number) => m < 60 },
@@ -37,10 +38,14 @@ const DURATION_BANDS = [
   { value: 'long', label: 'Over 2 hours', test: (m: number) => m > 120 },
 ]
 
+/** Built-in activities (shown while the API is unreachable) have no type of their own, so their category stands in. */
+const typeOf = (activity: Activity) => activity.type ?? activity.category
+
 type FacetKey = Exclude<keyof ActivityFilterState, 'query'>
 
 const facetMatchers: Record<FacetKey, (activity: Activity, value: string) => boolean> = {
   category: (a, v) => a.category === v,
+  type: (a, v) => typeOf(a) === v,
   location: (a, v) => offeringsFor(a).some((o) => o.location.slug === v),
   region: (a, v) => offeringsFor(a).some((o) => o.location.region === v),
   water: (a, v) => (waterTypesFor(a) as string[]).includes(v),
@@ -51,7 +56,7 @@ const facetMatchers: Record<FacetKey, (activity: Activity, value: string) => boo
 
 export function matchesActivityFilters(activity: Activity, filters: ActivityFilterState, ignore?: FacetKey) {
   const query = filters.query.trim().toLowerCase()
-  if (query && ![activity.name, activity.category, ...activity.tags].some((value) => value.toLowerCase().includes(query))) return false
+  if (query && ![activity.name, activity.category, typeOf(activity), ...activity.tags].some((value) => value.toLowerCase().includes(query))) return false
   return (Object.keys(facetMatchers) as FacetKey[]).every((key) => key === ignore || !filters[key] || facetMatchers[key](activity, filters[key]))
 }
 
@@ -62,23 +67,29 @@ function offeredLocationsOf(activities: Activity[]) {
   return bySlug
 }
 
-function facetValues(activities: Activity[], categories: readonly string[] = ACTIVITY_CATEGORIES): Record<FacetKey, { value: string; label: string }[]> {
+/** Choices for each filter, taken from the listed activities: a value no activity has is never offered. */
+export function facetValues(activities: Activity[], categories: readonly string[] = ACTIVITY_CATEGORIES): Record<FacetKey, { value: string; label: string }[]> {
   const offeredLocations = [...offeredLocationsOf(activities).values()]
   // Regions as the admin panel names them on the listed activities' locations (free text, e.g. "North Paravur").
   const regions = [...new Set(offeredLocations.map((location) => location.region.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const skills = [...new Set(activities.map((a) => a.skillLevel).filter(Boolean))] as string[]
+  const types = [...new Set(activities.map(typeOf))].sort((a, b) => a.localeCompare(b))
+  const used = (key: FacetKey, options: { value: string; label: string }[]) => options.filter((option) => activities.some((activity) => facetMatchers[key](activity, option.value)))
+  const usedCategories = used('category', categories.map((value) => ({ value, label: value })))
   return {
-    category: categories.map((value) => ({ value, label: value })),
+    type: types.map((value) => ({ value, label: value })),
+    // With one category there is nothing to choose; it appears once the admin panel has activities in a second one.
+    category: usedCategories.length > 1 && activities.some((activity) => activity.type) ? usedCategories : [],
     location: offeredLocations.map((location) => ({ value: location.slug, label: location.name })),
     region: regions.map((value) => ({ value, label: value })),
-    water: WATER_TYPES.map((value) => ({ value, label: value })),
+    water: used('water', WATER_TYPES.map((value) => ({ value, label: value }))),
     skill: skills.map((value) => ({ value, label: value })),
-    duration: activities.some((a) => a.durationMinutes) ? DURATION_BANDS.map(({ value, label }) => ({ value, label })) : [],
-    status: ACTIVITY_STATUSES.map((value) => ({ value, label: ACTIVITY_STATUS_LABELS[value] })),
+    duration: used('duration', DURATION_BANDS.map(({ value, label }) => ({ value, label }))),
+    status: used('status', ACTIVITY_STATUSES.map((value) => ({ value, label: ACTIVITY_STATUS_LABELS[value] }))),
   }
 }
 
-const facetLabels: Record<FacetKey, string> = { category: 'Activity type', location: 'Location', region: 'Region', water: 'Water type', skill: 'Skill level', duration: 'Duration', status: 'Availability' }
+const facetLabels: Record<FacetKey, string> = { type: 'Activity type', category: 'Category', location: 'Location', region: 'Region', water: 'Water type', skill: 'Skill level', duration: 'Duration', status: 'Availability' }
 
 /** Sort options are enabled only when every activity has the data the sort needs. */
 export function sortOptions(activities: Activity[]) {
@@ -132,7 +143,7 @@ function FacetSelects({ activities, categories, filters, setFilters, container }
 /** "Filters" button plus the facet dialog: a bottom sheet on phones, a centred panel on larger screens. */
 export function ActivityFilters({ activities, categories, filters, setFilters, resultCount }: {
   activities: Activity[]
-  /** Activity type values (the admin panel's categories); the built-in list when omitted. */
+  /** The admin panel's categories; the built-in list when omitted. */
   categories?: readonly string[]
   filters: ActivityFilterState
   setFilters: (filters: ActivityFilterState) => void
@@ -160,7 +171,7 @@ export function ActivityFilters({ activities, categories, filters, setFilters, r
             <h2 className="font-display text-xl font-bold">Filter activities</h2>
             <button type="button" onClick={() => setOpen(false)} className={`flex size-11 items-center justify-center rounded-full border border-line ${focusRing}`} aria-label="Close filters"><X className="size-4" /></button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2"><FacetSelects activities={activities} categories={categories} filters={filters} setFilters={setFilters} container={dialogRef} /></div>
+          <div className="grid gap-3 sm:grid-cols-2 sm:[&>div:last-of-type:nth-of-type(odd)]:col-span-2"><FacetSelects activities={activities} categories={categories} filters={filters} setFilters={setFilters} container={dialogRef} /></div>
           <div className="mt-6 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setFilters({ ...emptyActivityFilters, query: filters.query })} className={`min-h-12 rounded-full border border-line text-sm font-semibold ${focusRing}`}>Clear filters</button>
             <button type="button" onClick={() => setOpen(false)} className={`min-h-12 rounded-full bg-ink text-sm font-semibold text-white ${focusRing}`}>Show {resultCount} {resultCount === 1 ? 'activity' : 'activities'}</button>

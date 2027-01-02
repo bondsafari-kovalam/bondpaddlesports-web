@@ -97,6 +97,7 @@ export default async function InvestorBusinessPlan() {
         <PortalSection id="projections" eyebrow="Projections, base case" title="Profitable from FY29, ₹25 Cr of revenue by FY33" source="deck">
           <DataTable caption="Base-case projections FY27 to FY33" head={['₹ Cr unless stated', ...PROJECTION_YEARS]} numeric={[1, 2, 3, 4, 5, 6, 7]} highlight={PROJECTIONS.flatMap((p, i) => (p.highlight ? [i] : []))} rows={PROJECTIONS.map((p) => [p.label, ...p.values])} />
           <Note>{PROJECTIONS_NOTE}</Note>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a CSV download route, not a page: always a full request */}
           <a href="/investor/documents/projections/download" className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-teal underline-offset-4 hover:underline">Download as spreadsheet (CSV) <ArrowRight className="size-4" aria-hidden /></a>
         </PortalSection>
 

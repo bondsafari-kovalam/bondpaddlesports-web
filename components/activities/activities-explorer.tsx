@@ -8,12 +8,16 @@ import { ActiveActivityChips, ActivityFilters, ActivitySearch, emptyActivityFilt
 import { IllustrativeLabel, LocationStatusBadge, focusRing } from '@/components/locations/primitives'
 import { AmbientVideo, HeroFilm } from '@/components/motion/ambient-video'
 import { Reveal, RevealGroup, RevealLines } from '@/components/motion/reveal'
+import { HelpCard } from '@/components/site/help-card'
 import { SelectMenu } from '@/components/ui/select-menu'
-import { activitiesAt, activityHref, formatDuration, offeringsFor, type Activity } from '@/lib/activities'
-import { locationHref, locations, type Location } from '@/lib/locations'
+import { activitiesAt, activityHref, formatDuration, offeringsFor, startingPriceFor, type Activity } from '@/lib/activities'
+import { formatPrice, locationHref, locations, type Location } from '@/lib/locations'
 import { ROUTES } from '@/lib/site'
 import { FILMS } from '@/lib/media'
 import { useActivitiesStore, type ActivitiesSource } from '@/store/activities.store'
+
+/** Each showcase card adds a screen of scrolling, so only a few are pinned; the full list follows. */
+const SHOWCASE_LIMIT = 4
 
 const shortName = (activity: Activity) => (activity.slug === 'stand-up-paddleboarding' ? 'SUP' : activity.name)
 
@@ -37,7 +41,8 @@ export function ActivitiesHero() {
 
 function ShowcaseCard({ activity, index }: { activity: Activity; index: number }) {
   const href = activityHref(activity)
-  const facts = [activity.skillLevel, activity.durationMinutes && formatDuration(activity.durationMinutes)].filter(Boolean)
+  const price = startingPriceFor(activity)
+  const facts = [activity.durationMinutes && formatDuration(activity.durationMinutes), activity.skillLevel, price && `From ${formatPrice(price)} / person`].filter(Boolean)
   return (
     <a href={href} className={`group relative block h-[70svh] max-h-[680px] min-h-[420px] w-[85vw] shrink-0 snap-center overflow-hidden rounded-3xl text-white sm:w-[70vw] lg:w-[min(62vw,980px)] ${focusRing}`}>
       {activity.ambientVideo
@@ -48,9 +53,9 @@ function ShowcaseCard({ activity, index }: { activity: Activity; index: number }
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-6 p-6 sm:p-10 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-lg">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-white/60">0{index + 1} · {activity.category}</p>
-          <h3 className="mt-3 font-display text-4xl font-black tracking-tight sm:text-6xl">{activity.name}</h3>
-          <p className="mt-3 text-sm leading-6 text-white/80 sm:text-base">{activity.summary}</p>
-          {facts.length > 0 && <p className="mt-3 text-xs font-medium text-white/60">{facts.join(' · ')}</p>}
+          <h3 className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl">{activity.name}</h3>
+          <p className="mt-3 line-clamp-3 text-sm leading-6 text-white/80 sm:text-base">{activity.summary}</p>
+          {facts.length > 0 && <p className="mt-3 text-sm font-semibold text-white">{facts.join(' · ')}</p>}
         </div>
         <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-ink transition group-hover:bg-sand">Explore {shortName(activity)} <ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
       </div>
@@ -135,7 +140,7 @@ function LocationAvailabilityOverview({ activities, source }: { activities: Acti
             <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-strong">Activities by location</p>
             <h2 id="by-location" className="mt-3 font-display text-4xl font-black tracking-tight sm:text-5xl"><RevealLines>Where can you paddle?</RevealLines></h2>
           </div>
-          <p className="flex max-w-md gap-2 text-sm leading-6 text-slate"><Info className="mt-1 size-4 shrink-0 text-teal-strong" aria-hidden />Line-ups marked “preview” are demonstration pairings until Bond confirms what runs at each location.</p>
+          {source === 'fallback' && <p className="flex max-w-md gap-2 text-sm leading-6 text-slate"><Info className="mt-1 size-4 shrink-0 text-teal-strong" aria-hidden />Line-ups marked “preview” are demonstration pairings until Bond confirms what runs at each location.</p>}
         </div>
         <RevealGroup as="ul">{lineUps.map(({ location, offered }) => {
             return (
@@ -187,7 +192,9 @@ export function ActivitiesExplorer() {
   // Featured in the admin panel (or the built-in pick); if none are, the first few keep the showcase filled.
   const featured = useMemo(() => {
     const picked = activities.filter((activity) => activity.featured)
-    return picked.length ? picked : activities.slice(0, 3)
+    const pool = picked.length ? picked : activities
+    // Timed sessions first: anyone can book them, while the group programmes are arranged on request.
+    return [...pool].sort((a, b) => Number(!!b.durationMinutes) - Number(!!a.durationMinutes)).slice(0, SHOWCASE_LIMIT)
   }, [activities])
   const [filters, setFilters] = useState<ActivityFilterState>(emptyActivityFilters)
   const [sort, setSort] = useState<SortKey>('recommended')
@@ -241,7 +248,11 @@ export function ActivitiesExplorer() {
               <button type="button" onClick={() => setFilters(emptyActivityFilters)} className={`mt-6 min-h-11 rounded-full bg-ink px-5 text-sm font-semibold text-white ${focusRing}`}>Clear all filters</button>
             </div>
           ) : (
-            <RevealGroup className="mt-6 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">{results.map((activity) => <ActivityCard key={activity.slug} activity={activity} />)}</RevealGroup>
+            <RevealGroup className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {results.map((activity) => <ActivityCard key={activity.slug} activity={activity} />)}
+              {/* Completes the last row at each width; hidden where the row is already full on large screens. */}
+              <HelpCard title="Not sure which one to pick?" className={`${results.length % 2 ? '' : 'md:col-span-2'} ${['lg:hidden', 'lg:col-span-2', 'lg:col-span-1'][results.length % 3]}`} />
+            </RevealGroup>
           )}
         </div>
       </section>

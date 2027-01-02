@@ -1,5 +1,5 @@
-import { getActivity, type Activity, type LocationOffer } from '@/lib/activities'
-import { groupSizeLabel, toActivity } from '@/lib/mappers/activity.mapper'
+import { getActivity, lowestOptionPrice, type LocationOffer } from '@/lib/activities'
+import { groupSizeLabel, hasConfirmedPrice, toActivity, toActivityOptions } from '@/lib/mappers/activity.mapper'
 import type { ApiActivity } from '@/types/activity'
 import {
   ACTIVITY_LABELS,
@@ -15,7 +15,6 @@ import {
   locations as builtInLocations,
 } from '@/lib/locations'
 import type {
-  ApiDifficulty,
   ApiImage,
   ApiWaterType,
   DecimalString,
@@ -42,13 +41,6 @@ const STATUS: Record<OperatingStatus, LocationStatus> = {
 
 const WATER: Record<ApiWaterType, WaterType> = { sea: 'Sea', backwater: 'Backwater', lake: 'Lake', river: 'River' }
 
-const SKILL: Record<ApiDifficulty, Activity['skillLevel']> = {
-  all_levels: 'All levels',
-  beginner: 'Beginner',
-  intermediate: 'Intermediate',
-  advanced: 'Advanced',
-}
-
 const VISITOR_INFO_KEYS: (keyof VisitorInfo)[] = [
   'ageRequirement', 'swimmingRequirement', 'fitnessRequirement', 'healthRequirements', 'whatToBring', 'included',
   'meetingPointAddress', 'directions', 'facilities', 'contact', 'guides', 'equipment', 'safetyRequirements',
@@ -72,8 +64,9 @@ function toMap(profile: LocationProfile, location: LocationSummary): Location['m
   const map = isObject(profile.map) ? profile.map : {}
   const placeName = text(map.placeName) ?? text(location.meetingPoint) ?? location.name
   if (text(map.embedUrl) && text(map.directionsUrl)) return { embedUrl: map.embedUrl!, directionsUrl: map.directionsUrl!, placeName }
-  // No map in the profile: point at the admin's own coordinates, which Google can show without an API key.
-  if (location.latitude == null || location.longitude == null) return undefined
+  // No map in the profile: point at the admin's own coordinates, which Google can show without an API key. Without
+  // those, the map Bond supplied for this website's own record of the same location.
+  if (location.latitude == null || location.longitude == null) return builtInLocations.find((item) => item.slug === location.slug)?.map
   const point = `${location.latitude},${location.longitude}`
   return {
     placeName,
@@ -189,7 +182,9 @@ export function toLocationOffer(locationSlug: string, row: LocationOffering): Lo
     ...row.activity,
   }
   const durationMinutes = row.durationMinutes ?? api.durationMinutes ?? undefined
-  const price = toPrice(row.price) ?? toPrice(api.basePrice)
+  // Sold in booking options (Single Kayak, Whole Canoe…): the lowest of their prices, as on the activity page.
+  const fromOptions = hasConfirmedPrice(api) ? lowestOptionPrice(toActivityOptions(row.bookingOptions)) : undefined
+  const price = fromOptions ?? toPrice(row.price) ?? toPrice(api.basePrice)
   const duration = durationMinutes ? `${durationMinutes} min` : undefined
   const activity = { ...toActivity(api, getActivity(api.slug)), durationMinutes }
   return {

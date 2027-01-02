@@ -19,6 +19,12 @@ export function SiteFooter() {
         <div>
           <BrandMark className="h-24" />
           <p className="mt-6 max-w-xs text-sm leading-6 text-white/60">Adventure, healthy living and responsible tourism, through Kerala’s waters.</p>
+          <p className="mt-8 text-xs font-semibold uppercase tracking-[0.2em] text-teal-pale">Ocean conservation</p>
+          <p className="mt-3 max-w-xs text-sm leading-6 text-white/60">
+            Learn more about the ocean conservation initiatives of{' '}
+            {/* No noreferrer: the Foundation's analytics should see these visits. */}
+            <a href="https://www.planetoceanfoundation.in/" target="_blank" rel="noopener" className={`font-semibold text-white/85 underline decoration-white/30 underline-offset-4 transition hover:text-sand ${focusRing}`}>Planet Ocean Foundation<span className="sr-only"> (opens in a new tab)</span></a>, the CSR wing of Bond Group.
+          </p>
           <p className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-teal-pale">Follow the journey</p>
           <SocialLinks className="mt-4" />
         </div>

@@ -8,6 +8,7 @@ import { CONFIDENTIAL_LINE, HEADLINE, INVESTOR_CONTACT, INVITATION, PROJECTIONS,
 import { portalDocuments, portalReports, portalUpdates } from '@/lib/investor/api'
 import { CATEGORY_LABELS, LIBRARY_SECTIONS, UPDATE_KIND_LABELS, periodLabel, updateWhen } from '@/lib/investor/portal'
 import { requireInvestorSession } from '@/lib/investor/session'
+import Link from 'next/link'
 
 export const metadata: Metadata = { title: 'Dashboard' }
 
@@ -118,7 +119,7 @@ export default async function InvestorDashboard() {
             : <ul className="divide-y divide-line">{libraryEntries.slice(0, 4).map((d) => (
                 <li key={d.id} className="flex gap-3 py-3 first:pt-0"><FileText className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden /><div><p className="text-sm font-semibold">{d.title}</p><p className="text-xs text-slate">{LIBRARY_SECTIONS.find((s) => s.key === d.library?.section)?.label ?? 'Documents'} · {ACCESS_LABELS[d.library?.access ?? 'forthcoming']}</p></div></li>
               ))}</ul>}
-          <a href="/investor/documents" className={`${link} mt-4`}>Document library{library ? ` (${libraryEntries.length})` : ''} <ArrowRight className="size-4" aria-hidden /></a>
+          <Link href="/investor/documents" className={`${link} mt-4`}>Document library{library ? ` (${libraryEntries.length})` : ''} <ArrowRight className="size-4" aria-hidden /></Link>
         </PortalCard>
 
         <PortalCard title="Latest reports">

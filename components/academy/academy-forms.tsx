@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { AlertCircle, BadgeCheck, Loader2, SearchX, ShieldAlert } from 'lucide-react'
-import { CheckboxField, SelectField, ServiceForm, SpamTrap, TextAreaField, TextField, isEmail, primaryButton } from '@/components/academy/form-kit'
+import { CheckboxField, ChoiceField, ServiceForm, SpamTrap, TextAreaField, TextField, isEmail, primaryButton } from '@/components/academy/form-kit'
+import { SelectMenu } from '@/components/ui/select-menu'
 import { CAMPUSES } from '@/lib/academy'
 import { CERTIFICATE_NUMBER, submitEnquiry, verifyCertificate, type CertificateRecord } from '@/lib/academy-service'
 import { isE164Phone } from '@/lib/phone'
@@ -31,15 +32,25 @@ function tooLong(data: FormData, limits: Record<string, number>) {
   return errors
 }
 
+/** The API takes 5,000 characters; the chosen programme's name is sent with the message. */
+const MAX_MESSAGE = 4_800
+
 const toObject = (data: FormData) => Object.fromEntries(data.entries())
 
-export function CareerInterestForm() {
+/** `programmes`: the career programmes on the page. A link with `?programme=<slug>` arrives with that one chosen. */
+export function CareerInterestForm({ programmes }: { programmes: { slug: string; name: string }[] }) {
+  const [programme, setProgramme] = useState('')
+  useEffect(() => {
+    const wanted = programmes.find(({ slug }) => slug === new URLSearchParams(window.location.search).get('programme'))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is read after mount so server and browser render the same HTML
+    if (wanted) setProgramme(wanted.name)
+  }, [programmes])
   return (
     <ServiceForm
       submitLabel="Send expression of interest"
       savedMessage="Thanks — the Academy team will be in touch."
-      validate={(data) => ({ ...required(data, { name: 'Enter your name.', experience: 'Tell us about your paddling experience.' }), ...contactErrors(data), ...tooLong(data, { name: 120, qualifications: 500, message: 5000 }), ...(data.get('consent') ? {} : { consent: 'Please confirm we may contact you about the programme.' }) })}
-      submit={(data) => submitEnquiry('careers', toObject(data))}
+      validate={(data) => ({ ...required(data, { name: 'Enter your name.', experience: 'Tell us about your paddling experience.' }), ...contactErrors(data), ...tooLong(data, { name: 120, qualifications: 500, message: MAX_MESSAGE }), ...(data.get('consent') ? {} : { consent: 'Please confirm we may contact you about the programme.' }) })}
+      submit={(data) => submitEnquiry('careers', { programme: programmes.length === 1 ? programmes[0].name : undefined, ...toObject(data) })}
     >
       {(errors) => (
         <>
@@ -48,12 +59,13 @@ export function CareerInterestForm() {
             <TextField label="Name" name="name" autoComplete="name" error={errors.name} />
             <TextField label="Email" name="email" type="email" autoComplete="email" error={errors.email} />
             <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone} />
-            <SelectField label="Location preference" name="location" options={campusOptions} optional />
+            <ChoiceField label="Location preference" name="location" options={campusOptions} optional />
           </div>
-          <SelectField label="Current paddling experience" name="experience" options={['New to paddling', 'Some recreational paddling', 'Regular paddler', 'Already working on the water']} error={errors.experience} />
+          {programmes.length > 1 && <SelectMenu variant="field" label="Programme" name="programme" value={programme} onChange={setProgramme} options={[{ value: '', label: 'Select…' }, ...programmes.map(({ name }) => ({ value: name, label: name }))]} optional />}
+          <ChoiceField label="Current paddling experience" name="experience" options={['New to paddling', 'Some recreational paddling', 'Regular paddler', 'Already working on the water']} error={errors.experience} />
           <TextField label="Previous qualifications" name="qualifications" optional hint="Any paddlesport, first aid or water-safety awards." error={errors.qualifications} />
           <TextAreaField label="Message" name="message" optional error={errors.message} />
-          <CheckboxField name="consent" error={errors.consent}>Contact me about the Bond Paddle Guide Programme. <span className="text-slate">Required.</span></CheckboxField>
+          <CheckboxField name="consent" error={errors.consent}>Contact me about Bond Safari Academy career programmes. <span className="text-slate">Required.</span></CheckboxField>
           <CheckboxField name="marketing">Also send me Bond Safari Academy news. <span className="text-slate">Optional.</span></CheckboxField>
         </>
       )}
@@ -61,16 +73,17 @@ export function CareerInterestForm() {
   )
 }
 
-export function SchoolEnquiryForm() {
+/** `locations`: where the group could paddle, from the admin panel; the question is left out when there are none. */
+export function SchoolEnquiryForm({ locations }: { locations: string[] }) {
   return (
     <ServiceForm
       submitLabel="Send school enquiry"
-      savedMessage="Thanks — the Academy team will contact you about your programme."
+      savedMessage="Thanks — our team will contact you about your visit."
       validate={(data) => {
         const errors = { ...required(data, { school: 'Enter the school or college name.', contact: 'Enter a contact name.', groupSize: 'Enter an approximate group size.' }), ...contactErrors(data) }
         const size = Number(data.get('groupSize'))
         if (data.get('groupSize') && (!Number.isInteger(size) || size < 1)) errors.groupSize = 'Enter a whole number.'
-        else if (size > 10000) errors.groupSize = 'For groups over 10,000, please contact the Academy directly.'
+        else if (size > 10000) errors.groupSize = 'For groups over 10,000, please contact us directly.'
         Object.assign(errors, tooLong(data, { school: 150, contact: 120, term: 100, requirements: 5000 }))
         const gst = String(data.get('gst') ?? '').trim().toUpperCase()
         if (gst && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gst)) errors.gst = 'Enter a valid 15-character GSTIN.'
@@ -89,8 +102,8 @@ export function SchoolEnquiryForm() {
             <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone} />
             <TextField label="Approximate group size" name="groupSize" inputMode="numeric" error={errors.groupSize} />
             <TextField label="Preferred date or term" name="term" optional error={errors.term} />
-            <SelectField label="Preferred location" name="location" options={campusOptions} optional />
-            <SelectField label="Programme interest" name="interest" options={['Schools Paddle Year', 'Single visit', 'Not sure yet']} optional />
+            {locations.length > 0 && <ChoiceField label="Preferred location" name="location" options={[...locations, 'No preference']} optional />}
+            <ChoiceField label="Programme interest" name="interest" options={['Schools Paddle Year', 'Single visit', 'Not sure yet']} optional />
           </div>
           <TextAreaField label="Special requirements" name="requirements" optional hint="Accessibility, medical or learning needs we should plan for." error={errors.requirements} />
           <TextField label="GST number" name="gst" optional hint="Only if you need a GST invoice." error={errors.gst} />
@@ -117,7 +130,7 @@ export function AcademyContactForm({ courses }: { courses: string[] }) {
             <TextField label="Name" name="name" autoComplete="name" error={errors.name} />
             <TextField label="Email" name="email" type="email" autoComplete="email" error={errors.email} />
             <TextField label="Phone" name="phone" type="tel" autoComplete="tel" optional error={errors.phone} />
-            <SelectField label="Course of interest" name="course" options={courses} optional />
+            <ChoiceField label="Course of interest" name="course" options={courses} optional />
           </div>
           <TextAreaField label="Message" name="message" error={errors.message} />
           <CheckboxField name="consent" error={errors.consent}>Reply to me about this enquiry. <span className="text-slate">Required.</span></CheckboxField>

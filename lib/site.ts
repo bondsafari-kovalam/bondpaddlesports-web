@@ -1,5 +1,8 @@
-// Set NEXT_PUBLIC_SITE_URL to the production domain before launch; it drives canonical URLs, Open Graph and the sitemap.
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+import { resolveSiteUrl } from './site-url.mjs'
+
+// NEXT_PUBLIC_SITE_URL drives canonical URLs, Open Graph and the sitemap. A production build without a valid value
+// fails (lib/site-url.mjs, also checked by next.config.mjs); only development falls back to localhost.
+export const SITE_URL = resolveSiteUrl({ value: process.env.NEXT_PUBLIC_SITE_URL, nodeEnv: process.env.NODE_ENV, vercelEnv: process.env.VERCEL_ENV })
 
 export const SITE_NAME = 'Bond Safari Paddle Sports'
 
@@ -25,7 +28,7 @@ export const IS_DEV = process.env.NODE_ENV !== 'production'
  */
 export const CONTACT: { phone?: string; email?: string; whatsapp?: string } = {
   phone: '+91 84484 48846',
-  email: undefined,
+  email: 'enquiry@bondsafarikovalam.com',
   whatsapp: '+91 84484 48846',
 }
 
@@ -33,9 +36,8 @@ export const CONTACT: { phone?: string; email?: string; whatsapp?: string } = {
  * Official Bond Safari social profiles, as full URLs (e.g. 'https://www.instagram.com/<handle>/').
  * Leave undefined until Bond confirms the account; the footer shows those icons as not yet linked.
  */
-export const SOCIAL: { instagram?: string; facebook?: string; youtube?: string; linkedin?: string } = {
+export const SOCIAL: { instagram?: string; facebook?: string; youtube?: string } = {
   instagram: 'https://www.instagram.com/muziris_by_bondsafari/',
-  facebook: undefined,
+  facebook: 'https://www.facebook.com/share/1Q3N7VagyR/',
   youtube: 'https://www.youtube.com/@bondsafaripaddlesports',
-  linkedin: undefined,
 }

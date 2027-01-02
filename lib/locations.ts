@@ -94,6 +94,8 @@ export type Location = {
   phase?: 'Phase 2 · FY28' | 'Phase 3 · FY29' | 'Phase 4 · FY30–31'
   meetingPoint?: string
   activities: LocationActivity[]
+  /** Activities offered here in the Admin Panel; set on the /locations directory, where they can be filtered by. */
+  offered?: { slug: string; name: string }[]
   startingPrice?: number
   image?: LocationImage
   /** Approved location media only; guest photos need recorded written permission. */

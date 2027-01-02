@@ -1,3 +1,21 @@
+/** One booking option of the activity in one session. */
+export type ApiSessionOption = {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  participantsPerUnit: number
+  durationMinutes: number
+  pricingUnit: 'per_unit' | 'per_person'
+  pricingPeriod: 'peak' | 'off_peak' | null
+  price: { amountMinor: string; amount: string; currency: string } | null
+  available: boolean
+  soldOut: boolean
+  remainingUnits: number
+  minQuantity: number
+  maxQuantity: number
+}
+
 /** A publicly bookable session from GET /sessions or GET /sessions/{id}. Dates and times are in the location's timezone. */
 export type ApiSession = {
   id: string
@@ -22,8 +40,11 @@ export type ApiSession = {
     /** e.g. "1500.00" */
     amount: string
     currency: string
-    unit: 'per_person'
+    unit: 'per_person' | 'per_unit'
   }
+  /** True = bookings need `items` (booking options); `price` is then the lowest option price. */
+  requiresOption?: boolean
+  options?: ApiSessionOption[]
   /** Deposit for the minimum party size; POST /bookings/quote gives exact amounts. */
   depositPreview: {
     ruleType: 'percentage' | 'fixed_per_booking' | 'fixed_per_person' | 'full'
