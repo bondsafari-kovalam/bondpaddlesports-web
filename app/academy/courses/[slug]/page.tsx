@@ -43,7 +43,7 @@ export default async function CoursePage({ params }: Props) {
 
   return (
     <AcademyShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, '\\u003c') }} />
       <CourseDetailHero course={course} />
       <AcademySubnav />
       <div className="py-10 lg:py-14">

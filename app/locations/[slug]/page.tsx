@@ -135,7 +135,7 @@ export default async function LocationPage({ params }: Props) {
   return (
     <NotifyMeProvider>
       <main className="min-h-screen overflow-x-clip bg-paper text-ink">
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(location)) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(location)).replace(/</g, '\\u003c') }} />
         <SiteHeader bookHref={location.status === 'operating' ? bookingHref({ location: location.slug }) : undefined} />
         <LocationDetailHero location={location} />
 
